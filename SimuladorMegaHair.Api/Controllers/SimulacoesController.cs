@@ -238,7 +238,7 @@ public class SimulacoesController : ControllerBase
         if (!equipe && !ajustes.PublicoAtivo)
             return StatusCode(403, new { erro = "Geração pública indisponível. Fale com o salão." });
 
-        if (!equipe)
+        if (!equipe && creditos.Ativo)
         {
             carteira = CreditosSimulacao.Carteira(Request.Headers["X-Simulador-Carteira"].ToString());
             if (carteira is null)
