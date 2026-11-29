@@ -25,6 +25,7 @@ jobs:
     env:
       ConnectionStrings__DefaultConnection: Host=localhost;Port=5432;Database=saloes_ci;Username=postgres;Password=teste-ci
       Jwt__Key: chave-exclusiva-para-teste-de-integracao-com-mais-de-32-caracteres
+      Creditos__Ativo: "false"
       OpenAI__ApiToken: ""
       Pipeline__Metodo: openai
       PGPASSWORD: teste-ci
@@ -47,6 +48,10 @@ jobs:
           done
           cat /tmp/saloes-api.log
           exit 1
+      - name: Repetir solicitacoes com cobranca desativada
+        env:
+          POSTGRES_TEST_CONTAINER: ${{ job.services.postgres.id }}
+        run: python3 scripts/testar-geracoes-sem-cobranca.py
       - name: Cadastro, autorizacao e concorrencia
         run: python3 scripts/testar-cadastro-saloes.py
       - name: Bloquear central na instancia de outro salao
