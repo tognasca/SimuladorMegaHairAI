@@ -28,7 +28,7 @@ body = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filenam
 upload = urllib.request.Request(base + "/api/simulacoes/upload", data=body,
     headers={"Content-Type": "multipart/form-data; boundary=" + boundary}, method="POST")
 with urllib.request.urlopen(upload) as response:
-    path = json.load(response)
+    path = response.read().decode().strip('"')
 
 for tentativa in range(2):
     data = json.dumps({"fotoOriginalPath": path, "comprimento": "55 cm", "cor": "Castanho Escuro",
