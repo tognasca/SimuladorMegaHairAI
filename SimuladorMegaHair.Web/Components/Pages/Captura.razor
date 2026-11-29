@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject ApiClient Api
+@inject AuthTokenStore TokenStore
 @using Microsoft.AspNetCore.Components.Authorization
 @inject AuthenticationStateProvider Auth
 @inject SimuladorMegaHair.Web.Services.SalaoTv Salao
@@ -19,13 +20,13 @@
     <AuthorizeView>
         <Authorized>
             <section class="mh-tela" aria-label="Modo Salão">
-                <details open="@(controleTv is not null)">
-                    <summary>Modo Salão · TV</summary>
+                <details open>
+                    <summary>Espelhar na TV</summary>
                     @if (controleTv is null)
                     {
-                        <p>Abra <a href="/tv" target="_blank" rel="noopener">/tv</a> no navegador da Smart TV e digite o código abaixo.</p>
+                        <p>Na Smart TV, abra o endereço deste simulador seguido de <a href="/tv" target="_blank" rel="noopener">/tv</a>. Digite abaixo o código exibido na TV.</p>
                         <label for="salao-codigo">Código da TV</label>
-                        <input id="salao-codigo" class="form-control" inputmode="numeric" maxlength="6" @bind="codigoTv" />
+                        <input id="salao-codigo" class="form-control" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" @bind="codigoTv" />
                         <button type="button" class="mh-btn mh-btn-secundario" @onclick="ParearTvAsync">Parear TV</button>
                     }
                     else
@@ -46,6 +47,13 @@
                 </details>
             </section>
         </Authorized>
+        <NotAuthorized>
+            <section class="mh-tela" aria-label="Modo Salão">
+                <h2>Espelhar na TV</h2>
+                <p>Entre com a conta do salão no tablet para conectar a TV pelo código de pareamento.</p>
+                <a class="mh-btn mh-btn-secundario" href="/login?retorno=/captura">Entrar para espelhar na TV</a>
+            </section>
+        </NotAuthorized>
     </AuthorizeView>
 
     @* O seletor de arquivo fica SEMPRE no DOM: o <label for> abre a galeria direto
@@ -705,6 +713,8 @@
     {
         if (firstRender)
         {
+            await TokenStore.RestaurarAsync();
+            StateHasChanged();
             selfRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("megaHairEspelho.registrarArquivo", "mh-arquivo", selfRef);
         }
