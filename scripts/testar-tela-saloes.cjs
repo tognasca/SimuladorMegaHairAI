@@ -6,6 +6,15 @@ const { chromium } = require('playwright');
     try {
         const page = await browser.newPage();
         page.setDefaultTimeout(20000);
+        const curto = await page.request.get('http://127.0.0.1:5180/',
+            { headers: { Host: 'tv.tatimegahair.com.br' }, maxRedirects: 0 });
+        assert.equal(curto.status(), 302);
+        assert.equal(curto.headers().location, 'https://simulador.tatimegahair.com.br/tv');
+        const inicio = await page.request.get('http://127.0.0.1:5180/', { maxRedirects: 0 });
+        assert.equal(inicio.status(), 200);
+        const telaTv = await page.request.get('http://127.0.0.1:5180/tv');
+        assert.equal(telaTv.status(), 200);
+        assert((await telaTv.text()).includes('salao-tv.js'));
         await page.goto('http://127.0.0.1:5180/login?retorno=/admin/saloes');
         await page.locator('input[type=email]').fill('admin@example.com');
         await page.locator('input[type=password]').fill('TesteCI-12345678!');
