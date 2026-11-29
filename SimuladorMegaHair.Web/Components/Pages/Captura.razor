@@ -4,8 +4,6 @@
 @inject IJSRuntime JS
 @inject ApiClient Api
 @inject AuthTokenStore TokenStore
-@using Microsoft.AspNetCore.Components.Authorization
-@inject AuthenticationStateProvider Auth
 @inject SimuladorMegaHair.Web.Services.SalaoTv Salao
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
 <PageTitle>Sua transformação — Tati Mega Hair</PageTitle>
@@ -17,44 +15,33 @@
         <p>Escolha sua foto, personalize o cabelo e visualize novas possibilidades com a sua própria imagem.</p>
     </section>
 
-    <AuthorizeView>
-        <Authorized>
-            <section class="mh-tela" aria-label="Modo Salão">
-                <details open>
-                    <summary>Espelhar na TV</summary>
-                    @if (controleTv is null)
-                    {
-                        <p>Na Smart TV, abra o endereço deste simulador seguido de <a href="/tv" target="_blank" rel="noopener">/tv</a>. Digite abaixo o código exibido na TV.</p>
-                        <label for="salao-codigo">Código da TV</label>
-                        <input id="salao-codigo" class="form-control" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" @bind="codigoTv" />
-                        <button type="button" class="mh-btn mh-btn-secundario" @onclick="ParearTvAsync">Parear TV</button>
-                    }
-                    else
-                    {
-                        <p>TV conectada</p>
-                        @if (etapa == Etapa.Resultado && resultado is not null && !resultado.PrecoMegaHairProIndisponivel && quantidadeGramas is > 0)
-                        {
-                            <button type="button" class="mh-btn mh-btn-secundario" @onclick="() => exibirOrcamentoTv = !exibirOrcamentoTv">
-                                @(exibirOrcamentoTv ? "Ocultar orçamento na TV" : "Mostrar orçamento na TV")
-                            </button>
-                        }
-                        <button type="button" class="mh-btn mh-btn-secundario" @onclick="EncerrarTvAsync">Encerrar atendimento na TV</button>
-                    }
-                    @if (mensagemTv is not null)
-                    {
-                        <p role="status">@mensagemTv</p>
-                    }
-                </details>
-            </section>
-        </Authorized>
-        <NotAuthorized>
-            <section class="mh-tela" aria-label="Modo Salão">
-                <h2>Espelhar na TV</h2>
-                <p>Entre com a conta do salão no tablet para conectar a TV pelo código de pareamento.</p>
-                <a class="mh-btn mh-btn-secundario" href="/login?retorno=/captura">Entrar para espelhar na TV</a>
-            </section>
-        </NotAuthorized>
-    </AuthorizeView>
+    <section class="mh-tela" aria-label="Modo Salão">
+        <details open>
+            <summary>Espelhar na TV</summary>
+            @if (controleTv is null)
+            {
+                <p>Na Smart TV, abra o endereço deste simulador seguido de <a href="/tv" target="_blank" rel="noopener">/tv</a>. Digite abaixo o código exibido na TV.</p>
+                <label for="salao-codigo">Código da TV</label>
+                <input id="salao-codigo" class="form-control" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" @bind="codigoTv" />
+                <button type="button" class="mh-btn mh-btn-secundario" @onclick="ParearTv">Parear TV</button>
+            }
+            else
+            {
+                <p>TV conectada</p>
+                @if (etapa == Etapa.Resultado && resultado is not null && !resultado.PrecoMegaHairProIndisponivel && quantidadeGramas is > 0)
+                {
+                    <button type="button" class="mh-btn mh-btn-secundario" @onclick="() => exibirOrcamentoTv = !exibirOrcamentoTv">
+                        @(exibirOrcamentoTv ? "Ocultar orçamento na TV" : "Mostrar orçamento na TV")
+                    </button>
+                }
+                <button type="button" class="mh-btn mh-btn-secundario" @onclick="EncerrarTvAsync">Encerrar atendimento na TV</button>
+            }
+            @if (mensagemTv is not null)
+            {
+                <p role="status">@mensagemTv</p>
+            }
+        </details>
+    </section>
 
     @* O seletor de arquivo fica SEMPRE no DOM: o <label for> abre a galeria direto
        (gesto nativo do toque), e o JS processa a foto assim que ela é escolhida. *@
@@ -851,11 +838,8 @@
     };
 
     // ── Revisão e navegação ──────────────────────────────────────────────────
-    private async Task ParearTvAsync()
+    private void ParearTv()
     {
-        if ((await Auth.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated != true)
-            return;
-
         controleTv = Salao.Parear(codigoTv.Trim());
         mensagemTv = controleTv is null ? "Código inválido, usado ou expirado. Confira o código na TV." : null;
         codigoTv = "";
@@ -880,12 +864,6 @@
     private async Task AtualizarTvAsync()
     {
         if (controleTv is not { } controle) return;
-        if ((await Auth.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated != true)
-        {
-            DesconectarTv();
-            return;
-        }
-
         var atual = etapa is Etapa.Foto or Etapa.Revisao ? null : foto;
         if (atual != fotoSincronizada)
         {

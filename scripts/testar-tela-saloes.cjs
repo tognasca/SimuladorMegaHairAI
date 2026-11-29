@@ -29,35 +29,37 @@ const { chromium } = require('playwright');
 
         const anonimo = await browser.newPage({ viewport: { width: 768, height: 1024 } });
         await anonimo.goto('http://127.0.0.1:5180/captura');
-        await anonimo.getByRole('link', { name: 'Entrar para espelhar na TV' }).waitFor();
-        assert.equal(await anonimo.locator('#salao-codigo').count(), 0);
-        await anonimo.close();
+        await anonimo.getByLabel('Código da TV').waitFor();
+        assert.equal(await anonimo.getByRole('link', { name: 'Entrar para espelhar na TV' }).count(), 0);
 
-        for (const width of [360, 768, 1024, 1280]) {
-            await page.setViewportSize({ width, height: 1024 });
-            // Uma navegação completa cria outro circuito e deve restaurar o login.
-            await page.goto('http://127.0.0.1:5180/captura');
-            await page.getByLabel('Código da TV').waitFor();
-            assert(await page.getByRole('button', { name: 'Parear TV', exact: true }).isVisible());
-            await page.getByLabel('Código da TV').fill('000000');
-            await page.getByRole('button', { name: 'Parear TV', exact: true }).click();
-            await page.getByText('Código inválido, usado ou expirado. Confira o código na TV.', { exact: true }).waitFor();
-            const resposta = await page.request.post('http://127.0.0.1:5180/salao-tv/sessao');
-            assert.equal(resposta.status(), 200);
-            const sessao = await resposta.json();
-            await page.getByLabel('Código da TV').fill(sessao.codigo);
-            await page.getByRole('button', { name: 'Parear TV', exact: true }).click();
-            await page.getByText('TV conectada', { exact: true }).waitFor();
-            const tela = await page.request.get('http://127.0.0.1:5180/salao-tv/tela',
-                { headers: { 'X-Salao-TV': sessao.chave } });
-            assert.equal(tela.status(), 200);
-            await page.getByRole('button', { name: 'Encerrar atendimento na TV' }).click();
-            await page.getByLabel('Código da TV').waitFor();
-            const encerrada = await page.request.get('http://127.0.0.1:5180/salao-tv/tela',
-                { headers: { 'X-Salao-TV': sessao.chave } });
-            assert.equal(encerrada.status(), 404);
+        for (const tablet of [page, anonimo]) {
+            for (const width of [360, 768, 1024, 1280]) {
+                await tablet.setViewportSize({ width, height: 1024 });
+                // Confirma o pareamento tanto com conta quanto sem login.
+                await tablet.goto('http://127.0.0.1:5180/captura');
+                await tablet.getByLabel('Código da TV').waitFor();
+                assert(await tablet.getByRole('button', { name: 'Parear TV', exact: true }).isVisible());
+                await tablet.getByLabel('Código da TV').fill('000000');
+                await tablet.getByRole('button', { name: 'Parear TV', exact: true }).click();
+                await tablet.getByText('Código inválido, usado ou expirado. Confira o código na TV.', { exact: true }).waitFor();
+                const resposta = await tablet.request.post('http://127.0.0.1:5180/salao-tv/sessao');
+                assert.equal(resposta.status(), 200);
+                const sessao = await resposta.json();
+                await tablet.getByLabel('Código da TV').fill(sessao.codigo);
+                await tablet.getByRole('button', { name: 'Parear TV', exact: true }).click();
+                await tablet.getByText('TV conectada', { exact: true }).waitFor();
+                const tela = await tablet.request.get('http://127.0.0.1:5180/salao-tv/tela',
+                    { headers: { 'X-Salao-TV': sessao.chave } });
+                assert.equal(tela.status(), 200);
+                await tablet.getByRole('button', { name: 'Encerrar atendimento na TV' }).click();
+                await tablet.getByLabel('Código da TV').waitFor();
+                const encerrada = await tablet.request.get('http://127.0.0.1:5180/salao-tv/tela',
+                    { headers: { 'X-Salao-TV': sessao.chave } });
+                assert.equal(encerrada.status(), 404);
+            }
         }
-        console.log('Acesso visível, login restaurado, código inválido, pareamento e encerramento da TV aprovados.');
+        await anonimo.close();
+        console.log('Pareamento sem login e com conta, código inválido e encerramento da TV aprovados.');
 
         console.log('Login, cadastro pela tela e persistência aprovados em 360, 768 e 1280 pixels.');
     } finally {
