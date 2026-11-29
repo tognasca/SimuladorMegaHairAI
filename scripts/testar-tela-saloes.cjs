@@ -26,6 +26,39 @@ const { chromium } = require('playwright');
             await page.reload();
             await page.getByRole('cell', { name: 'Teste da tela ' + width, exact: false }).waitFor();
         }
+
+        const anonimo = await browser.newPage({ viewport: { width: 768, height: 1024 } });
+        await anonimo.goto('http://127.0.0.1:5180/captura');
+        await anonimo.getByRole('link', { name: 'Entrar para espelhar na TV' }).waitFor();
+        assert.equal(await anonimo.locator('#salao-codigo').count(), 0);
+        await anonimo.close();
+
+        for (const width of [360, 768, 1024, 1280]) {
+            await page.setViewportSize({ width, height: 1024 });
+            // Uma navegação completa cria outro circuito e deve restaurar o login.
+            await page.goto('http://127.0.0.1:5180/captura');
+            await page.getByLabel('Código da TV').waitFor();
+            assert(await page.getByRole('button', { name: 'Parear TV', exact: true }).isVisible());
+            await page.getByLabel('Código da TV').fill('000000');
+            await page.getByRole('button', { name: 'Parear TV', exact: true }).click();
+            await page.getByText('Código inválido, usado ou expirado. Confira o código na TV.', { exact: true }).waitFor();
+            const resposta = await page.request.post('http://127.0.0.1:5180/salao-tv/sessao');
+            assert.equal(resposta.status(), 200);
+            const sessao = await resposta.json();
+            await page.getByLabel('Código da TV').fill(sessao.codigo);
+            await page.getByRole('button', { name: 'Parear TV', exact: true }).click();
+            await page.getByText('TV conectada', { exact: true }).waitFor();
+            const tela = await page.request.get('http://127.0.0.1:5180/salao-tv/tela',
+                { headers: { 'X-Salao-TV': sessao.chave } });
+            assert.equal(tela.status(), 200);
+            await page.getByRole('button', { name: 'Encerrar atendimento na TV' }).click();
+            await page.getByLabel('Código da TV').waitFor();
+            const encerrada = await page.request.get('http://127.0.0.1:5180/salao-tv/tela',
+                { headers: { 'X-Salao-TV': sessao.chave } });
+            assert.equal(encerrada.status(), 404);
+        }
+        console.log('Acesso visível, login restaurado, código inválido, pareamento e encerramento da TV aprovados.');
+
         console.log('Login, cadastro pela tela e persistência aprovados em 360, 768 e 1280 pixels.');
     } finally {
         await browser.close();
