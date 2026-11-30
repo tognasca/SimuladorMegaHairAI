@@ -123,7 +123,12 @@ public sealed class OpenAiHairClient
         var corEn = MapCor(cor);
         var texEn = MapTextura(tipoCabelo);
         var (lenEn, whereEn) = MapComprimento(comprimento);
-        var limite = ComprimentosCabelo.Obter(comprimento)?.Instrucao ?? "";
+        var tamanho = ComprimentosCabelo.Obter(comprimento);
+        var limite = tamanho?.Instrucao ?? "";
+        if (tamanho?.Centimetros is 30 or 40 or 45 || string.Equals(modo, "Shorten", StringComparison.OrdinalIgnoreCase))
+            limite += " Remove every original strand that extends beyond the new hair ends, including strands over clothing " +
+                      "and beside the arms. Reconstruct only the clothing or background revealed by removing those strands. " +
+                      "The new haircut must be the only visible hair; no detached locks or old layers below it.";
 
         if (string.Equals(modo, "Recolor", StringComparison.OrdinalIgnoreCase))
         {
@@ -142,7 +147,7 @@ public sealed class OpenAiHairClient
         }
 
         return PromptBuilder.PreservarQualidade +
-            "Keep the exact same woman, the exact same face, body, clothing, pose, lighting and background. " +
+            "Keep the exact same person, the exact same face, body, clothing, pose, lighting and background. " +
             $"Only change the hair to realistic {corEn} hair with {texEn} texture, {lenEn}, ending {whereEn}. " +
             limite + " " +
             "Hair must be completely loose and down — no ponytail, no pigtails, no bun, no braid, no headband, " +
