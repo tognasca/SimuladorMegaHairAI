@@ -210,7 +210,7 @@ public class SimulacoesController : ControllerBase
             return Conflict(new { erro = "O orçamento foi atualizado. Revise o valor antes de gerar." });
 
         var promptAtual = PromptBuilder.BuildInpainting(
-            request.Comprimento, request.Cor, request.TipoCabelo, request.MetodoMegaHair, HairEditMode.Extend) + " [composicao-segmentada-v1]";
+            request.Comprimento, request.Cor, request.TipoCabelo, request.MetodoMegaHair, HairEditMode.Extend) + " [resultado-integral-v1]";
 
         // ── Cache: mesma foto + mesmos parâmetros + mesmo provider ──
         Simulacao? existente = null;
