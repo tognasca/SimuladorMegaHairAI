@@ -1,4 +1,5 @@
 using SimuladorMegaHair.Domain.Enums;
+using SimuladorMegaHair.Domain.Models;
 using System.Text.RegularExpressions;
 
 namespace SimuladorMegaHair.Infrastructure.Services;
@@ -57,18 +58,19 @@ public static class PromptBuilder
     {
         var corEn = TraduzirCor(cor);
         var tipoEn = TraduzirTipo(tipoCabelo);
+        var distribuicao = CatalogoCoresCabelo.Distribuicao(cor);
         var (compEn, local) = ResolverComprimento(comprimento);
 
         var descricao = modo switch
         {
             HairEditMode.Recolor =>
-                $"Natural {corEn} hair, same style and length, evenly colored from roots to ends, " +
+                $"Natural {corEn} hair, same style and length. {distribuicao} " +
                 "realistic strands and lighting. Photograph.",
 
             HairEditMode.Shorten =>
                 $"Natural {corEn} {tipoEn} hair, {compEn}, neatly cut with natural ends. Photograph.",
 
-            _ =>  $"{corEn} {tipoEn} hair, {compEn}, all hair evenly {corEn} from roots to ends, " +
+            _ =>  $"{corEn} {tipoEn} hair, {compEn}. {distribuicao} " +
                   $"flowing down both sides {local}. Photograph."
         };
 
@@ -128,7 +130,7 @@ public static class PromptBuilder
         {
             return preserve + hairstyle +
                 $"Keep the existing loose hairstyle and its approximate length and silhouette. " +
-                $"Recolor the hair only to {corEn}, with consistent color from roots to ends and realistic highlights. " +
+                $"Recolor the hair only to {corEn}. {CatalogoCoresCabelo.Distribuicao(cor)} " +
                 avoid + "Photorealistic salon result.";
         }
 
@@ -168,7 +170,8 @@ public static class PromptBuilder
     public static string BuildNegative(string corDesejada)
     {
         var corNorm = corDesejada?.ToLowerInvariant() ?? "";
-        var antiAmarelo = (corNorm.Contains("loiro") || corNorm.Contains("blonde") || corNorm.Contains("platinado"))
+        var antiAmarelo = CatalogoCoresCabelo.Obter(corDesejada)?.Quente != true
+            && (corNorm.Contains("loiro") || corNorm.Contains("blonde") || corNorm.Contains("platinado"))
             ? "brassy yellow, orange hair, carrot tones, overly golden yellow hair, "
             : "";
 
@@ -214,6 +217,7 @@ public static class PromptBuilder
     {
         if (string.IsNullOrWhiteSpace(cor)) return "a natural color matching the existing hair";
 
+        if (CatalogoCoresCabelo.Obter(cor) is { } catalogada) return catalogada.Descricao;
         var c = cor.ToLowerInvariant().Trim();
 
         // LOIROS: Priorizar tons FRIOS (Platinado/Ash) ao invés de Dourados
