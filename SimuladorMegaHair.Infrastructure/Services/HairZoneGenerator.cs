@@ -23,7 +23,7 @@ public sealed class HairZoneGenerator
         string imagemPrepPath, string masksFolder,
         float faceX, float faceY, float faceW, float faceH,
         string comprimento, HairEditMode modo, CancellationToken ct,
-        bool ajustada = false, string? tipoCabelo = null, int? cmExato = null)
+        bool ajustada = false, string? tipoCabelo = null, int? cmExato = null, float? limiteInferiorPx = null)
     {
         var bytes = await File.ReadAllBytesAsync(imagemPrepPath, ct);
         var info = Image.Identify(bytes);
@@ -69,6 +69,9 @@ public sealed class HairZoneGenerator
         ProtegerRosto(zona, head);
         zona.Mutate(c => c.GaussianBlur(3f));
 
+        if (limiteInferiorPx is float limite)
+            AplicarLimiteInferior(zona, limite, Math.Max(4f, head.Height * 0.08f));
+
         long white = 0;
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) if (zona[x, y].PackedValue > 127) white++;
@@ -83,6 +86,27 @@ public sealed class HairZoneGenerator
         var path = Path.Combine(masksFolder, $"zona_{Guid.NewGuid():N}.png");
         await zona.SaveAsPngAsync(path, ct);
         return path;
+    }
+
+    internal static void AplicarLimiteInferior(Image<L8> zona, float limite, float transicao)
+    {
+        // O desfoque da máscara já ocorreu. Abaixo do limite só entra a foto original.
+        int inicio = Math.Clamp((int)Math.Floor(limite - transicao), 0, zona.Height);
+        zona.ProcessPixelRows(acessor =>
+        {
+            for (int y = inicio; y < acessor.Height; y++)
+            {
+                var linha = acessor.GetRowSpan(y);
+                if (y >= limite)
+                {
+                    linha.Clear();
+                    continue;
+                }
+                float peso = Math.Clamp((limite - y) / transicao, 0f, 1f);
+                for (int x = 0; x < linha.Length; x++)
+                    linha[x] = new L8((byte)(linha[x].PackedValue * peso));
+            }
+        });
     }
 
     // Proteção do que NUNCA pode mudar: rosto inteiro (retângulo arredondado, cobre o maxilar) e pescoço.
