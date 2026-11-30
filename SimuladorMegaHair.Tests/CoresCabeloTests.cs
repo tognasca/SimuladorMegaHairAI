@@ -51,6 +51,14 @@ public sealed class CoresCabeloTests
         Assert.DoesNotContain("orange hair", PromptBuilder.BuildNegative(nome));
     }
 
+    [Theory]
+    [InlineData("Balayage")]
+    [InlineData("Castanho com luzes")]
+    [InlineData("Morena com mechas")]
+    [InlineData("Ombré")]
+    public void NomesLegadosDeMechasMantemADistribuicao(string nome) =>
+        Assert.Contains("darker base and roots", CatalogoCoresCabelo.Distribuicao(nome));
+
     [Fact]
     public void TomFrioMantemProtecaoContraAmarelado() =>
         Assert.Contains("brassy yellow", PromptBuilder.BuildNegative("Loiro Perolado"));
