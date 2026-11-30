@@ -169,16 +169,13 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             // 3. Zona onde a edição é permitida (usada só no composite final)
             var masksFolder = GarantirPasta("wwwroot", "masks");
             var modoEdit = req.Modo;
-            var comprimento = ComprimentosCabelo.Obter(req.Comprimento);
-            var removerPontasLongas = providerEfetivo == ImageProvider.OpenAI
-                && (modoEdit == HairEditMode.Shorten || modoEdit == HairEditMode.Extend
-                    && comprimento?.Centimetros is 30 or 40 or 45);
+            // AJUSTE: use os campos reais do seu FaceBox (X, Y, Width, Height).
             maskPath = await _zona.GerarAsync(
                 imagemPrep, masksFolder,
                 rosto.X, rosto.Y, rosto.Width, rosto.Height,
                 req.Comprimento, modoEdit, ct,
-                ajustada: providerEfetivo == ImageProvider.OpenAI && modoEdit == HairEditMode.Extend && !removerPontasLongas,
-                tipoCabelo: req.TipoCabelo, removerPontasLongas: removerPontasLongas);
+                ajustada: providerEfetivo == ImageProvider.OpenAI && modoEdit == HairEditMode.Extend,
+                tipoCabelo: req.TipoCabelo);
 
             // OpenAI usa uma única zona. Replicate mantém as duas variantes existentes.
             zonaAjustadaPath = providerEfetivo == ImageProvider.OpenAI ? maskPath : await _zona.GerarAsync(
