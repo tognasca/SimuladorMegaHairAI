@@ -166,58 +166,43 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             _logger.LogInformation("[TEMPO] detecção e enquadramento: {Ms}ms", etapa.ElapsedMilliseconds);
             etapa.Restart();
 
-            // 3. Zona onde a edição é permitida (usada só no composite final)
-            var masksFolder = GarantirPasta("wwwroot", "masks");
-            var modoEdit = req.Modo;
-            var tamanho = ComprimentosCabelo.Obter(req.Comprimento);
-            bool limitarCorteCurto = providerEfetivo == ImageProvider.OpenAI
-                && (modoEdit is HairEditMode.Extend or HairEditMode.Shorten)
-                && (tamanho?.Centimetros is 30 or 40 or 45);
-            // AJUSTE: use os campos reais do seu FaceBox (X, Y, Width, Height).
-            maskPath = await _zona.GerarAsync(
-                imagemPrep, masksFolder,
-                rosto.X, rosto.Y, rosto.Width, rosto.Height,
-                req.Comprimento, modoEdit, ct,
-                ajustada: providerEfetivo == ImageProvider.OpenAI && modoEdit == HairEditMode.Extend,
-                tipoCabelo: req.TipoCabelo,
-                limiteInferiorPx: limitarCorteCurto ? yAlvoPx + faceRect.Height * 0.20f : null);
-
-            // OpenAI usa uma única zona. Replicate mantém as duas variantes existentes.
-            zonaAjustadaPath = providerEfetivo == ImageProvider.OpenAI ? maskPath : await _zona.GerarAsync(
-                imagemPrep, masksFolder,
-                rosto.X, rosto.Y, rosto.Width, rosto.Height,
-                req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo);
-
-            // Métodos guiados pela máscara do comprimento exato (ver MEGAHAIR_METODO). Padrão: kontext (texto).
-            var metodoSel = (Environment.GetEnvironmentVariable("MEGAHAIR_METODO") ?? "kontext").Trim().ToLowerInvariant();
-            if (providerEfetivo == ImageProvider.Replicate && modoEdit == HairEditMode.Extend
-                && (metodoSel == "flux2-guia" || metodoSel == "fill-mascara"))
-            {
-                var mg = System.Text.RegularExpressions.Regex.Match(req.Comprimento ?? "", @"\d+");
-                int cmG = mg.Success && int.TryParse(mg.Value, out var vg) ? vg : 60;
-                guiaPath = await _zona.GerarAsync(
-                    imagemPrep, masksFolder,
-                    rosto.X, rosto.Y, rosto.Width, rosto.Height,
-                    req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo, cmExato: cmG);
-            }
-
-            string? auditOverlay = null;
-            if (_sim.SalvarAuditoriaMascara)
-                auditOverlay = await HairMaskAudit.SalvarAsync(
-                    imagemPrep, maskPath, GarantirPasta("wwwroot", "masks", "audit"), _logger, ct);
-            _logger.LogInformation("[TEMPO] máscaras: {Ms}ms", etapa.ElapsedMilliseconds);
-
-            // 4. Pipeline do provedor efetivo.
             string resultadoUrl;
             string? aviso;
+            string? auditOverlay = null;
 
             if (providerEfetivo == ImageProvider.OpenAI)
             {
-                (resultadoUrl, aviso) = await PipelineOpenAiAsync(imagemPrep, req, faceRect, imagemAbs,
-                    modoEdit == HairEditMode.Extend ? zonaAjustadaPath : maskPath, ct);
+                (resultadoUrl, aviso) = await PipelineOpenAiAsync(imagemPrep, req, ct);
             }
             else if (providerEfetivo == ImageProvider.Replicate)
             {
+                var masksFolder = GarantirPasta("wwwroot", "masks");
+                var modoEdit = req.Modo;
+                maskPath = await _zona.GerarAsync(
+                    imagemPrep, masksFolder, rosto.X, rosto.Y, rosto.Width, rosto.Height,
+                    req.Comprimento, modoEdit, ct);
+                zonaAjustadaPath = await _zona.GerarAsync(
+                    imagemPrep, masksFolder, rosto.X, rosto.Y, rosto.Width, rosto.Height,
+                    req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo);
+
+                // Métodos guiados pela máscara do comprimento exato (ver MEGAHAIR_METODO). Padrão: kontext (texto).
+                var metodoSel = (Environment.GetEnvironmentVariable("MEGAHAIR_METODO") ?? "kontext").Trim().ToLowerInvariant();
+                if (modoEdit == HairEditMode.Extend
+                    && (metodoSel == "flux2-guia" || metodoSel == "fill-mascara"))
+                {
+                    var mg = System.Text.RegularExpressions.Regex.Match(req.Comprimento ?? "", @"\d+");
+                    int cmG = mg.Success && int.TryParse(mg.Value, out var vg) ? vg : 60;
+                    guiaPath = await _zona.GerarAsync(
+                        imagemPrep, masksFolder,
+                        rosto.X, rosto.Y, rosto.Width, rosto.Height,
+                        req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo, cmExato: cmG);
+                }
+
+                if (_sim.SalvarAuditoriaMascara)
+                    auditOverlay = await HairMaskAudit.SalvarAsync(
+                        imagemPrep, maskPath, GarantirPasta("wwwroot", "masks", "audit"), _logger, ct);
+                _logger.LogInformation("[TEMPO] máscaras: {Ms}ms", etapa.ElapsedMilliseconds);
+
                 (resultadoUrl, aviso) = await PipelineKontextHairAsync(
                     imagemPrep, maskPath, zonaAjustadaPath, guiaPath, req, modoEdit, foraDoQuadro, yAlvoPx, faceRect, ct);
             }
@@ -301,90 +286,29 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
     //  OPENAI gpt-image-1 (mesma família do ChatGPT)
     // ═══════════════════════════════════════════════════════════
     private async Task<(string url, string? aviso)> PipelineOpenAiAsync(
-        string imagemPath,
-        SimulacaoRequest req,
-        Rectangle faceRect,
-        string originalPath,
-        string zonaPath,
-        CancellationToken ct)
+        string imagemPath, SimulacaoRequest req, CancellationToken ct)
     {
-        if (!_openAi.Configurado)
-            throw new InvalidOperationException(
-                "OpenAI:ApiToken não configurada. Defina appsettings, User Secrets ou OpenAI__ApiToken.");
+        var prompt = OpenAiHairClient.BuildPromptChatGptStyle(
+            req.Comprimento, req.Cor, req.TipoCabelo, req.Modo.ToString());
+        var etapa = Stopwatch.StartNew();
+        var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct);
+        _logger.LogInformation("[TEMPO] resposta OpenAI: {Ms}ms", etapa.ElapsedMilliseconds);
 
-        var tempFolder = GarantirPasta("wwwroot", "temp");
-        var outFolder = GarantirPasta("wwwroot", "resultados");
-        string? originalPreservado = null;
-        string? mascaraEdicao = null;
-        string? alinhada = null;
-        string? zonaEdicao = null;
-        string? zonaComposicao = null;
-        string? rawPath = null;
+        // A edição já contém uma foto completa. Compor com pixels da foto antiga
+        // aqui pode recolocar mechas removidas e criar uma emenda na raiz.
+        var nome = $"{Guid.NewGuid():N}.png";
+        var pasta = GarantirPasta("wwwroot", "resultados");
+        var caminho = Path.Combine(pasta, nome);
         try
         {
-            // A API recebe a resolução de análise existente. A composição usa a foto natural
-            // em até 1536 px, preservando seus detalhes sem ampliar arquivos menores.
-            originalPreservado = await ImagePreparer.PrepararParaOpenAiAsync(
-                originalPath, tempFolder, 1536, ct);
-            using var cabeloOriginal = await SegmentacaoLocalCabelo.DetectarAsync(imagemPath, ct);
-            if (req.Modo == HairEditMode.Recolor && !SegmentacaoLocalCabelo.TemCabelo(cabeloOriginal))
-                throw new FotoInvalidaException("Não consegui identificar o cabelo para mudar a cor. Use uma foto frontal bem iluminada.");
-
-            using var guia = await Image.LoadAsync<L8>(zonaPath, ct);
-            using var zonaCompleta = SegmentacaoLocalCabelo.Unir(cabeloOriginal,
-                req.Modo == HairEditMode.Recolor ? null : guia, guia.Width, guia.Height);
-            zonaEdicao = Path.Combine(tempFolder, $"zona_edicao_{Guid.NewGuid():N}.png");
-            await zonaCompleta.SaveAsPngAsync(zonaEdicao, ct);
-            mascaraEdicao = await ComposicaoSegura.CriarMascaraEdicaoAsync(zonaEdicao, faceRect, tempFolder, ct);
-            var prompt = OpenAiHairClient.BuildPromptChatGptStyle(
-                req.Comprimento, req.Cor, req.TipoCabelo, req.Modo.ToString());
-            _logger.LogInformation("[OPENAI] Prompt: {Prompt}", prompt);
-
-            var etapa = Stopwatch.StartNew();
-            var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct, mascaraEdicao);
-            _logger.LogInformation("[TEMPO] resposta OpenAI: {Ms}ms", etapa.ElapsedMilliseconds);
-            etapa.Restart();
-            rawPath = Path.Combine(tempFolder, $"raw_openai_{Guid.NewGuid():N}.png");
-            await File.WriteAllBytesAsync(rawPath, bytes, ct);
-            alinhada = await GeneratedAligner.AlinharAsync(
-                originalPreservado, rawPath, zonaEdicao, tempFolder, _logger, ct);
-
-            _logger.LogInformation("[TEMPO] gravação e alinhamento: {Ms}ms", etapa.ElapsedMilliseconds);
-            etapa.Restart();
-            var originalInfo = Image.Identify(originalPreservado);
-            var analiseInfo = Image.Identify(imagemPath);
-            var sx = (float)originalInfo.Width / analiseInfo.Width;
-            var sy = (float)originalInfo.Height / analiseInfo.Height;
-            var rostoFinal = new Rectangle(
-                (int)Math.Floor(faceRect.X * sx), (int)Math.Floor(faceRect.Y * sy),
-                (int)Math.Ceiling(faceRect.Width * sx), (int)Math.Ceiling(faceRect.Height * sy));
-            using var cabeloGerado = await SegmentacaoLocalCabelo.DetectarAsync(alinhada, ct);
-            if (!SegmentacaoLocalCabelo.TemCabelo(cabeloGerado))
-                throw new FotoInvalidaException("O cabelo gerado não foi identificado com confiança. Use outra foto frontal bem iluminada.");
-
-            using var mascaraFinal = SegmentacaoLocalCabelo.Unir(cabeloOriginal,
-                req.Modo == HairEditMode.Recolor ? null : cabeloGerado, originalInfo.Width, originalInfo.Height);
-            zonaComposicao = Path.Combine(tempFolder, $"zona_composicao_{Guid.NewGuid():N}.png");
-            await mascaraFinal.SaveAsPngAsync(zonaComposicao, ct);
-            var composto = await ComposicaoSegura.ComporAsync(
-                originalPreservado, alinhada, zonaComposicao, rostoFinal, outFolder, ct, suavizarBordaRosto: true);
-
-            _logger.LogInformation("[TEMPO] composição: {Ms}ms", etapa.ElapsedMilliseconds);
-            _logger.LogInformation(
-                "[OPENAI] pixels alterados no rosto = {N}; composição {W}x{H}; área editada = {P:P1}",
-                composto.PixelsAlteradosNoRosto, originalInfo.Width, originalInfo.Height, composto.AreaColadaPct);
-            return ("resultados/" + Path.GetFileName(composto.CaminhoAbsoluto),
-                "Rosto preservado da foto natural; cabelo alinhado antes da composição.");
+            await File.WriteAllBytesAsync(caminho, bytes, ct);
         }
-        finally
+        catch
         {
-            if (originalPreservado is not null) LimparArquivosTemp(originalPreservado);
-            if (mascaraEdicao is not null) LimparArquivosTemp(mascaraEdicao);
-            if (alinhada is not null) LimparArquivosTemp(alinhada);
-            if (zonaEdicao is not null) LimparArquivosTemp(zonaEdicao);
-            if (zonaComposicao is not null) LimparArquivosTemp(zonaComposicao);
-            if (rawPath is not null) LimparArquivosTemp(rawPath);
+            LimparArquivosTemp(caminho);
+            throw;
         }
+        return ($"resultados/{nome}", null);
     }
 
     private async Task<(string url, string? aviso)> PipelineKontextHairAsync(
