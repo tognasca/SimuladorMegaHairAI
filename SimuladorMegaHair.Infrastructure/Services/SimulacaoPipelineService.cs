@@ -378,7 +378,7 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
                 {
                     input = new
                     {
-                        prompt = KontextPrompt.BuildGuiado(req.Cor, req.TipoCabelo),
+                        prompt = KontextPrompt.BuildGuiado(req.Cor, req.TipoCabelo, req.Comprimento),
                         input_images = new[] { ConverterBase64(guiaFotoPath) },
                         aspect_ratio = "match_input_image",
                         output_format = "jpg",
@@ -396,7 +396,7 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
                     {
                         image = ConverterBase64(imagemPath),
                         mask = ConverterBase64(guiaPath!),
-                        prompt = KontextPrompt.BuildFill(req.Cor, req.TipoCabelo),
+                        prompt = KontextPrompt.BuildFill(req.Cor, req.TipoCabelo, req.Comprimento),
                         steps = Math.Clamp(_rep.FluxSteps, 15, 50),
                         guidance = Math.Clamp(_rep.FluxGuidance, 1.5d, 100d),
                         safety_tolerance = 2,
@@ -608,8 +608,8 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             float yAlvo = topo + cm * headH / 23f;
             bool fora = req.Modo == HairEditMode.Extend && yAlvo > info.Height;
 
-            var promptGuia = KontextPrompt.BuildGuiado(req.Cor, req.TipoCabelo);
-            var promptFill = KontextPrompt.BuildFill(req.Cor, req.TipoCabelo);
+            var promptGuia = KontextPrompt.BuildGuiado(req.Cor, req.TipoCabelo, req.Comprimento);
+            var promptFill = KontextPrompt.BuildFill(req.Cor, req.TipoCabelo, req.Comprimento);
             var b64Guia = ConverterBase64(guiaFotoPath);
             var b64Orig = ConverterBase64(imagemPrep);
             var b64Mask = ConverterBase64(guiaPath);
@@ -730,8 +730,9 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
 
         var corEn = KontextPrompt.Cor(req.Cor, out _);
         var tex = KontextPrompt.Textura(req.TipoCabelo);
-        var prompt = $"{corEn} hair with {tex}, the same strands of hair continuing straight down over the chest " +
-                     "and shoulders, same color, texture and thickness as the hair above. Photograph.";
+        var prompt = $"{corEn} hair with {tex}. Continue the existing strands naturally toward the requested endpoint. " +
+                     (ComprimentosCabelo.Obter(req.Comprimento)?.Instrucao ?? "") +
+                     " Keep the same color, texture and thickness as the hair above. Photograph.";
 
         var body = new
         {
