@@ -1,4 +1,5 @@
 ﻿using System.Linq;
+using SimuladorMegaHair.Domain.Models;
 using SimuladorMegaHair.Domain.Enums;
 using System.Globalization;
 using System.Text;
@@ -22,7 +23,8 @@ public static class KontextPrompt
             ? "reaching all the way down to the bottom edge of the photo, so the ends of the hair are out of frame"
             : $"ending {local}";
 
-        var corFrase = $"The hair color is exactly {corEn}, evenly from roots to ends, not lighter and not darker. ";
+        var distribuicao = CatalogoCoresCabelo.Distribuicao(cor);
+        var corFrase = $"The requested hair color is {corEn}. {distribuicao} ";
 
         const string natural =
             "The hair must look like real natural human hair, worn loose and down, with no braids, " +
@@ -34,7 +36,7 @@ public static class KontextPrompt
         return modo switch
         {
             HairEditMode.Recolor =>
-                $"Change only the hair color of the person in this photo to {corEn}, evenly from roots to ends, " +
+                $"Change only the hair color of the person in this photo to {corEn}. {distribuicao} " +
                 "keeping the same hairstyle, length and texture. " + keep,
 
             // Diminuir: corta o cabelo no comprimento pedido e REMOVE o que passava dele,
@@ -87,6 +89,7 @@ public static class KontextPrompt
     public static string Cor(string? cor, out bool mapeada)
     {
         mapeada = true;
+        if (CatalogoCoresCabelo.Obter(cor) is { } catalogada) return catalogada.Descricao;
         var raw = (cor ?? "").Trim();
         if (raw.Length == 0) { mapeada = false; return "a natural color matching the existing hair"; }
 
