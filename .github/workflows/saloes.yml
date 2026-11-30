@@ -34,6 +34,12 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - name: Preparar segmentador local
+        run: |
+          mkdir -p "$RUNNER_TEMP/modelos-cabelo"
+          curl --fail --location --retry 3 'https://huggingface.co/senty-au/selfie_multiclass_256x256-ONNX/resolve/main/onnx/model.onnx' -o "$RUNNER_TEMP/modelos-cabelo/selfie-cabelo.onnx"
+          echo "35ec1ecd9ee7f85073c99c00020b7f6751b69506eeacf683bc8665f6117f85b0  $RUNNER_TEMP/modelos-cabelo/selfie-cabelo.onnx" | sha256sum --check
+          echo "MODELO_CABELO_TESTE=$RUNNER_TEMP/modelos-cabelo/selfie-cabelo.onnx" >> "$GITHUB_ENV"
       - name: Testes
         run: dotnet test SimuladorMegaHair.Tests/SimuladorMegaHair.Tests.csproj -c Release
       - name: Compilar API

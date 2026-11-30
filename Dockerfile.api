@@ -19,4 +19,6 @@ EXPOSE 5185
 ENV ASPNETCORE_URLS=http://+:5185
 ENV ASPNETCORE_ENVIRONMENT=Development
 COPY --from=build /app/publish .
+# Google MediaPipe Selfie Multiclass (Apache-2.0), convertido para ONNX.
+ADD --checksum=sha256:35ec1ecd9ee7f85073c99c00020b7f6751b69506eeacf683bc8665f6117f85b0 https://huggingface.co/senty-au/selfie_multiclass_256x256-ONNX/resolve/main/onnx/model.onnx /app/Models/selfie-cabelo.onnx
 ENTRYPOINT ["dotnet", "SimuladorMegaHair.Api.dll"]
