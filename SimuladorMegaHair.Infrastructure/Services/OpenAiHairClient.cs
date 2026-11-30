@@ -108,6 +108,7 @@ public sealed class OpenAiHairClient
         var corEn = MapCor(cor);
         var texEn = MapTextura(tipoCabelo);
         var (lenEn, whereEn) = MapComprimento(comprimento);
+        var limite = ComprimentosCabelo.Obter(comprimento)?.Instrucao ?? "";
 
         if (string.Equals(modo, "Recolor", StringComparison.OrdinalIgnoreCase))
         {
@@ -121,14 +122,14 @@ public sealed class OpenAiHairClient
         {
             return
                 "Keep the exact same person, face, body, clothing, pose, lighting and background. " +
-                $"Only change the hair to {corEn} {texEn} hair, {lenEn}, ending {whereEn}, worn loose and down. " +
+                $"Only change the hair to {corEn} {texEn} hair, {lenEn}, ending {whereEn}, worn loose and down. " + limite + " " +
                 "No ponytail, no bun, no braid, no headband, no accessories. Photorealistic photograph.";
         }
 
         return
             "Keep the exact same woman, the exact same face, body, clothing, pose, lighting and background. " +
-            $"Only change the hair: apply realistic long {corEn} hair extensions with {texEn} texture, {lenEn}, " +
-            $"falling naturally loose over both shoulders and the chest, ending {whereEn}. " +
+            $"Only change the hair to realistic {corEn} hair with {texEn} texture, {lenEn}, ending {whereEn}. " +
+            limite + " " +
             "Hair must be completely loose and down — no ponytail, no pigtails, no bun, no braid, no headband, " +
             "no hair tie, no clips, no accessories. Seamless blend at the roots, natural gravity, photorealistic. " +
             "This is a professional virtual hair-extension preview, not a new portrait.";
@@ -166,17 +167,7 @@ public sealed class OpenAiHairClient
 
     private static (string len, string where) MapComprimento(string? c)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(c ?? "", @"\d+");
-        int cm = m.Success && int.TryParse(m.Value, out var v) ? v : 60;
-        return cm switch
-        {
-            <= 30 => ("shoulder-length", "at the shoulders"),
-            <= 42 => ("almost shoulder-length", "just above the chest"),
-            <= 50 => ("chest-length", "at the chest"),
-            <= 60 => ("long", "just below the chest"),
-            <= 75 => ("very long", "near the navel"),
-            <= 90 => ("extra-long waist-length", "at the waist"),
-            _ => ("extra-long", "below the waist")
-        };
+        var alvo = ComprimentosCabelo.Obter(c) ?? ComprimentosCabelo.Obter("60 cm")!;
+        return (alvo.Descricao, alvo.Destino);
     }
 }
