@@ -30,13 +30,17 @@ const { chromium } = require('playwright');
             for (const nome of ['Loiro Ombreado', 'Morena Iluminada', 'Loiro Mel', 'Chocolate']) {
                 const opcao = grupo.getByRole('radio', { name: nome, exact: true });
                 await opcao.click();
+                await opcao.and(page.locator('[aria-checked="true"]')).waitFor();
                 assert.equal(await opcao.getAttribute('aria-checked'), 'true');
             }
             const familias = page.getByRole('group', { name: 'Família de cores', exact: true });
             await familias.getByRole('button', { name: 'Iluminados', exact: true }).click();
+            await grupo.getByRole('radio', { name: 'Chocolate', exact: true }).waitFor({ state: 'hidden' });
             assert(await grupo.getByRole('radio', { name: 'Morena Iluminada Mel', exact: true }).isVisible());
             assert.equal(await grupo.getByRole('radio', { name: 'Chocolate', exact: true }).count(), 0);
             await grupo.getByRole('radio', { name: 'Morena Iluminada Chocolate', exact: true }).click();
+            await grupo.getByRole('radio', { name: 'Morena Iluminada Chocolate', exact: true })
+                .and(page.locator('[aria-checked="true"]')).waitFor();
             await familias.getByRole('button', { name: 'Todas', exact: true }).click();
             assert.equal(await grupo.getByRole('radio', { name: 'Morena Iluminada Chocolate', exact: true })
                 .getAttribute('aria-checked'), 'true');
