@@ -184,7 +184,7 @@
                     @foreach (var c in CoresVisiveis)
                     {
                         var t = Fios[c];
-                        <button type="button" role="radio" aria-checked="@(cor == c ? "true" : "false")"
+                        <button type="button" role="radio" aria-label="@c" aria-checked="@(cor == c ? "true" : "false")"
                                 class="mh-cor @(cor == c ? "mh-sel" : "")" @onclick="() => cor = c"
                                 style="--fio-escuro:@t.Escuro; --fio-base:@t.Base; --fio-claro:@t.Claro">
                             <span class="mh-cor-fios"></span>
