@@ -23,6 +23,12 @@ const { chromium } = require('playwright');
                 name: 'amostra-cores.png', mimeType: 'image/png', buffer: Buffer.from(amostra, 'base64')
             });
             await page.getByRole('button', { name: 'Usar esta foto', exact: true }).click();
+            const tamanho = page.getByRole('button', { name: '30 cm', exact: true });
+            await tamanho.click();
+            await tamanho.and(page.locator('[aria-pressed="true"]')).waitFor();
+            await page.getByText('Entre o queixo e os ombros', { exact: true }).waitFor();
+            assert.equal(await page.getByRole('img', { name: 'Referência de cabelo ondulado visto de costas com 30 cm', exact: true })
+                .getAttribute('src'), 'images/comprimentos/30.webp');
             await page.getByRole('button', { name: 'Continuar', exact: true }).click();
             await page.getByRole('heading', { name: 'Escolha a cor', exact: true }).waitFor();
             const grupo = page.getByRole('radiogroup', { name: 'Cor', exact: true });
