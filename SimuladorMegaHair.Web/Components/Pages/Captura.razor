@@ -163,6 +163,7 @@
                              width="420" height="420" />
                         <figcaption aria-live="polite">
                             <strong>Referência visual · @comprimento</strong>
+                            <span>@ComprimentosCabelo.Obter(comprimento)?.Referencia</span>
                             <span>A altura varia de pessoa para pessoa.</span>
                         </figcaption>
                     </figure>
@@ -593,7 +594,7 @@
     private DotNetObjectReference<Captura>? selfRef;
 
     // ── Catálogo de opções (mesmos valores do original) ──────────────────────
-    private readonly List<string> comprimentos = new() { "30 cm", "40 cm", "45 cm", "55 cm", "65 cm", "75 cm", "85 cm" };
+    private static readonly List<string> comprimentos = ComprimentosCabelo.Opcoes.Select(cm => $"{cm} cm").ToList();
     private static readonly string[] FamiliasCor = CatalogoCoresCabelo.Opcoes.Select(c => c.Familia)
         .Distinct().Prepend("Todas").ToArray();
     private string familiaCor = "Todas";
