@@ -199,7 +199,8 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
 
             if (providerEfetivo == ImageProvider.OpenAI)
             {
-                (resultadoUrl, aviso) = await PipelineOpenAiAsync(imagemPrep, req, faceRect, ct);
+                (resultadoUrl, aviso) = await PipelineOpenAiAsync(imagemPrep, req, faceRect, imagemAbs,
+                    modoEdit == HairEditMode.Extend ? zonaAjustadaPath : maskPath, ct);
             }
             else if (providerEfetivo == ImageProvider.Replicate)
             {
@@ -287,60 +288,58 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
         string imagemPath,
         SimulacaoRequest req,
         Rectangle faceRect,
+        string originalPath,
+        string zonaPath,
         CancellationToken ct)
     {
         if (!_openAi.Configurado)
             throw new InvalidOperationException(
                 "OpenAI:ApiToken não configurada. Defina appsettings, User Secrets ou OpenAI__ApiToken.");
 
-        var prompt = OpenAiHairClient.BuildPromptChatGptStyle(
-            req.Comprimento, req.Cor, req.TipoCabelo, req.Modo.ToString());
-        _logger.LogInformation("[OPENAI] Prompt: {Prompt}", prompt);
-
-        var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct);
-
+        var tempFolder = GarantirPasta("wwwroot", "temp");
         var outFolder = GarantirPasta("wwwroot", "resultados");
-        var nome = $"{Guid.NewGuid():N}.png";
-        var finalPath = Path.Combine(outFolder, nome);
-        await File.WriteAllBytesAsync(finalPath, bytes, ct);
+        string? originalPreservado = null;
+        string? mascaraEdicao = null;
+        string? alinhada = null;
+        try
+        {
+            // A API recebe a resolução de análise existente. A composição usa a foto natural
+            // em até 1536 px, preservando seus detalhes sem ampliar arquivos menores.
+            originalPreservado = await ImagePreparer.PrepararParaOpenAiAsync(
+                originalPath, tempFolder, 1536, ct);
+            mascaraEdicao = await ComposicaoSegura.CriarMascaraEdicaoAsync(zonaPath, faceRect, tempFolder, ct);
+            var prompt = OpenAiHairClient.BuildPromptChatGptStyle(
+                req.Comprimento, req.Cor, req.TipoCabelo, req.Modo.ToString());
+            _logger.LogInformation("[OPENAI] Prompt: {Prompt}", prompt);
 
-        // Cópia raw para auditoria (mesmo arquivo base)
-        var rawPath = Path.Combine(outFolder, $"raw_openai_{Path.GetFileNameWithoutExtension(nome)}.png");
-        File.Copy(finalPath, rawPath, overwrite: true);
-        _logger.LogInformation("[OPENAI] Resultado salvo (sem composição de rosto): {Path}", finalPath);
+            var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct, mascaraEdicao);
+            var rawPath = Path.Combine(outFolder, $"raw_openai_{Guid.NewGuid():N}.png");
+            await File.WriteAllBytesAsync(rawPath, bytes, ct);
+            alinhada = await GeneratedAligner.AlinharAsync(
+                originalPreservado, rawPath, zonaPath, tempFolder, _logger, ct);
 
-        // NÃO colar o rosto original por cima: isso causava "rosto duplicado"
-        // quando o modelo deslocava levemente a face. O gpt-image já preserva identidade.
-        // Se no futuro precisar de proteção extra, alinhar landmarks antes de compor.
+            var originalInfo = Image.Identify(originalPreservado);
+            var analiseInfo = Image.Identify(imagemPath);
+            var sx = (float)originalInfo.Width / analiseInfo.Width;
+            var sy = (float)originalInfo.Height / analiseInfo.Height;
+            var rostoFinal = new Rectangle(
+                (int)Math.Floor(faceRect.X * sx), (int)Math.Floor(faceRect.Y * sy),
+                (int)Math.Ceiling(faceRect.Width * sx), (int)Math.Ceiling(faceRect.Height * sy));
+            var composto = await ComposicaoSegura.ComporAsync(
+                originalPreservado, alinhada, zonaPath, rostoFinal, outFolder, ct);
 
-        var rel = "resultados/" + nome;
-        return (rel, "OpenAI gpt-image (resultado direto, sem overlay de rosto).");
-    }
-
-    private static async Task CriarMascaraProtecaoRostoAsync(
-        string imagemPath, Rectangle face, string outPath, CancellationToken ct)
-    {
-        using var img = await Image.LoadAsync<Rgba32>(imagemPath, ct);
-        int W = img.Width, H = img.Height;
-        using var m = new Image<L8>(W, H);
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-                m[x, y] = new L8(255);
-
-        float cx = face.X + face.Width / 2f;
-        float cy = face.Y + face.Height * 0.48f;
-        float rx = face.Width * 0.42f;
-        float ry = face.Height * 0.48f;
-        for (int y = Math.Max(0, (int)(cy - ry)); y <= Math.Min(H - 1, (int)(cy + ry)); y++)
-            for (int x = Math.Max(0, (int)(cx - rx)); x <= Math.Min(W - 1, (int)(cx + rx)); x++)
-            {
-                float nx = (x - cx) / rx, ny = (y - cy) / ry;
-                if (nx * nx + ny * ny <= 1f)
-                    m[x, y] = new L8(0);
-            }
-
-        m.Mutate(c => c.GaussianBlur(2.5f));
-        await m.SaveAsPngAsync(outPath, ct);
+            _logger.LogInformation(
+                "[OPENAI] pixels alterados no rosto = {N}; composição {W}x{H}; área editada = {P:P1}",
+                composto.PixelsAlteradosNoRosto, originalInfo.Width, originalInfo.Height, composto.AreaColadaPct);
+            return ("resultados/" + Path.GetFileName(composto.CaminhoAbsoluto),
+                "Rosto preservado da foto natural; cabelo alinhado antes da composição.");
+        }
+        finally
+        {
+            if (originalPreservado is not null) LimparArquivosTemp(originalPreservado);
+            if (mascaraEdicao is not null) LimparArquivosTemp(mascaraEdicao);
+            if (alinhada is not null) LimparArquivosTemp(alinhada);
+        }
     }
 
     private async Task<(string url, string? aviso)> PipelineKontextHairAsync(
