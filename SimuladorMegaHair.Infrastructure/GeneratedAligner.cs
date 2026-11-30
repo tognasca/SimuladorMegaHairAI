@@ -117,28 +117,45 @@ public static class GeneratedAligner
         float[] oe, bool[] valid, int aw, int ah,
         float[] ge, int gw, int gh, int ox, int oy)
     {
+        // Mantém todos os pontos e deslocamentos. Pré-calcula apenas os pontos válidos.
+        var samples = new List<(int X, int Y, float Edge)>();
+        for (int y = 6; y < ah - 6; y += 2)
+            for (int x = 6; x < aw - 6; x += 2)
+                if (valid[y * aw + x]) samples.Add((x, y, oe[y * aw + x]));
+
         double best = double.MaxValue; int bestTx = 0, bestTy = 0;
+        if (samples.Count < 500) return (best, bestTx, bestTy);
+
+        // Zero primeiro: quando a imagem já está alinhada, evita a busca inteira.
+        // Em empate, preserva o enquadramento original.
+        Evaluate(0, 0);
+        if (best == 0) return (best, bestTx, bestTy);
         for (int ty = -Search; ty <= Search; ty++)
             for (int tx = -Search; tx <= Search; tx++)
             {
-                double sum = 0; int n = 0;
-                for (int y = 6; y < ah - 6; y += 2)
-                {
-                    int gy = y - oy - ty;
-                    if (gy < 3 || gy >= gh - 3) continue;
-                    for (int x = 6; x < aw - 6; x += 2)
-                    {
-                        if (!valid[y * aw + x]) continue;
-                        int gx = x - ox - tx;
-                        if (gx < 3 || gx >= gw - 3) continue;
-                        sum += Math.Abs(oe[y * aw + x] - ge[gy * gw + gx]);
-                        n++;
-                    }
-                }
-                if (n < 500) continue;
-                double sc = sum / n;
-                if (sc < best) { best = sc; bestTx = tx; bestTy = ty; }
+                if (tx == 0 && ty == 0) continue;
+                Evaluate(tx, ty);
+                if (best == 0) return (best, bestTx, bestTy);
             }
         return (best, bestTx, bestTy);
+
+        void Evaluate(int tx, int ty)
+        {
+            double sum = 0; int n = 0;
+            // n final nunca excede samples.Count. Se nem esse denominador permite
+            // melhorar o melhor resultado, nenhum dos pontos restantes permitirá.
+            double limite = best == double.MaxValue ? double.PositiveInfinity : best * samples.Count;
+            foreach (var sample in samples)
+            {
+                int gy = sample.Y - oy - ty, gx = sample.X - ox - tx;
+                if (gy < 3 || gy >= gh - 3 || gx < 3 || gx >= gw - 3) continue;
+                sum += Math.Abs(sample.Edge - ge[gy * gw + gx]);
+                n++;
+                if (sum > limite) return;
+            }
+            if (n < 500) return;
+            double score = sum / n;
+            if (score < best) { best = score; bestTx = tx; bestTy = ty; }
+        }
     }
 }
