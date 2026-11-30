@@ -14,7 +14,7 @@ public static class ComposicaoSegura
 
     public static async Task<Resultado> ComporAsync(
         string basePath, string genPath, string zonaPath, Rectangle rosto,
-        string outFolder, CancellationToken ct, string? nomeArquivo = null)
+        string outFolder, CancellationToken ct, string? nomeArquivo = null, bool suavizarBordaRosto = false)
     {
         using var b = await Image.LoadAsync<Rgba32>(basePath, ct);
         using var g = await Image.LoadAsync<Rgba32>(genPath, ct);
@@ -32,6 +32,7 @@ public static class ComposicaoSegura
         int x0 = Math.Clamp(rosto.X, 0, W), x1 = Math.Clamp(rosto.Right, 0, W);
         int y0 = Math.Clamp(rosto.Y, 0, H), y1 = Math.Clamp(rosto.Bottom, 0, H);
 
+        int margemRosto = suavizarBordaRosto ? Math.Clamp(rosto.Width / 16, 4, 20) : 0;
         using var o = b.Clone();
         long colados = 0;
         for (int y = 0; y < H; y++)
@@ -40,6 +41,17 @@ public static class ComposicaoSegura
                 if (x >= x0 && x < x1 && y >= y0 && y < y1) continue;
                 float a = z[x, y].PackedValue / 255f;
                 if (a <= 0f) continue;
+                if (margemRosto > 0 && x0 < x1 && y0 < y1)
+                {
+                    int dx = Math.Max(x0 - x, x - x1 + 1);
+                    int dy = Math.Max(y0 - y, y - y1 + 1);
+                    int distancia = Math.Max(dx, dy);
+                    if (distancia < margemRosto)
+                    {
+                        float t = (float)distancia / margemRosto;
+                        a *= t * t * (3f - 2f * t);
+                    }
+                }
                 if (a > 0.5f) colados++;
                 var p = b[x, y]; var q = g[x, y];
                 o[x, y] = new Rgba32(
