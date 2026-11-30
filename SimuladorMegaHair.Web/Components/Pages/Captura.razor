@@ -171,8 +171,17 @@
             else if (passoEstilo == 1)
             {
                 <h2 class="mh-titulo mh-titulo-menor">Escolha a cor</h2>
+                <div class="mh-chips" role="group" aria-label="Família de cores">
+                    @foreach (var familia in FamiliasCor)
+                    {
+                        <button type="button" class="mh-chip @(familiaCor == familia ? "mh-sel" : "")"
+                                aria-pressed="@(familiaCor == familia ? "true" : "false")"
+                                @onclick="() => familiaCor = familia">@familia</button>
+                    }
+                </div>
+                <p class="mh-nota" aria-live="polite">Cor selecionada <strong>@cor</strong></p>
                 <div class="mh-cores" role="radiogroup" aria-label="Cor">
-                    @foreach (var c in cores)
+                    @foreach (var c in CoresVisiveis)
                     {
                         var t = Fios[c];
                         <button type="button" role="radio" aria-checked="@(cor == c ? "true" : "false")"
@@ -585,7 +594,11 @@
 
     // ── Catálogo de opções (mesmos valores do original) ──────────────────────
     private readonly List<string> comprimentos = new() { "30 cm", "40 cm", "45 cm", "55 cm", "65 cm", "75 cm", "85 cm" };
-    private readonly List<string> cores = new() { "Preto", "Castanho Escuro", "Castanho Claro", "Loiro Escuro", "Loiro Médio", "Loiro Claro", "Loiro Platinado", "Ruivo", "Grisalho" };
+    private static readonly string[] FamiliasCor = CatalogoCoresCabelo.Opcoes.Select(c => c.Familia)
+        .Distinct().Prepend("Todas").ToArray();
+    private string familiaCor = "Todas";
+    private IEnumerable<string> CoresVisiveis => CatalogoCoresCabelo.Opcoes
+        .Where(c => familiaCor == "Todas" || c.Familia == familiaCor).Select(c => c.Nome);
     // O backend também aceita "Crespo"; a especificação desta tela pede três opções.
     private readonly List<string> tipos = new() { "Liso", "Ondulado", "Cacheado" };
     private List<string> metodos = new() { "Fita Adesiva", "Queratina", "Micro Link", "Costurado" };
@@ -617,20 +630,9 @@
         new("golden", "Golden"), new("clean", "Clean"), new("portrait", "Portrait")
     };
 
-    // Tons de cada cor: sombra, base e brilho. Não existem fotos de fios no catálogo
-    // (o catálogo do backend são máscaras de comprimento), então as amostras são desenhadas.
-    private static readonly Dictionary<string, (string Escuro, string Base, string Claro)> Fios = new()
-    {
-        ["Preto"] = ("#0F0B0A", "#241A17", "#4A3A34"),
-        ["Castanho Escuro"] = ("#2A170F", "#4A2C20", "#7A4A35"),
-        ["Castanho Claro"] = ("#5A3622", "#81543A", "#B27A55"),
-        ["Loiro Escuro"] = ("#7A5528", "#A47745", "#D2A56B"),
-        ["Loiro Médio"] = ("#9A7433", "#C39A5A", "#E8C88C"),
-        ["Loiro Claro"] = ("#BF9A55", "#E4C98C", "#F7E6BD"),
-        ["Loiro Platinado"] = ("#C9BFA8", "#EDE6D6", "#FBF7EC"),
-        ["Ruivo"] = ("#6E2A1A", "#A74A32", "#D9805A"),
-        ["Grisalho"] = ("#7D7C77", "#AAA9A3", "#D8D7D1")
-    };
+    // Sombra, base e brilho usados nas amostras da seleção de cores.
+    private static readonly Dictionary<string, (string Escuro, string Base, string Claro)> Fios =
+        CatalogoCoresCabelo.Opcoes.ToDictionary(c => c.Nome, c => (c.Escuro, c.Base, c.Claro));
 
     // Estas mensagens não indicam progresso: o backend não informa etapas. Descrevem os cuidados
     // da simulação, sem afirmar que algo já foi concluído.
@@ -683,7 +685,7 @@
     protected override async Task OnInitializedAsync()
     {
         if (!string.IsNullOrWhiteSpace(ComprimentoSugerido) && comprimentos.Contains(ComprimentoSugerido)) comprimento = ComprimentoSugerido;
-        if (!string.IsNullOrWhiteSpace(CorSugerida) && cores.Contains(CorSugerida)) cor = CorSugerida;
+        if (CatalogoCoresCabelo.Obter(CorSugerida) is { } sugerida) cor = sugerida.Nome;
         if (!string.IsNullOrWhiteSpace(TipoSugerido) && tipos.Contains(TipoSugerido)) tipoCabelo = TipoSugerido;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
         opcoesOrcamento = await Api.ObterOpcoesOrcamentoAsync(timeout.Token);
