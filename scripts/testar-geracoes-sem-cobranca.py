@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import os
+import pathlib
 import subprocess
 import urllib.error
 import urllib.request
@@ -48,3 +49,28 @@ for tentativa in range(2):
 assert sql(f"SELECT gratuito_usado::text || ':' || saldo::text FROM simulador_creditos_carteira WHERE chave='{carteira}'") == "true:0"
 assert sql(f"SELECT count(*) FROM simulador_creditos_reserva WHERE carteira='{carteira}'") == "0"
 print("Duas solicitações passaram pela carteira já usada com cobrança desativada, sem consumir saldo ou gratuidade.")
+
+# Um resultado antigo de 30 cm com prompt de cabelo longo deve ser ignorado.
+arquivo = uuid.uuid4().hex + ".png"
+pasta_resultados = pathlib.Path("SimuladorMegaHair.Api/wwwroot/resultados")
+pasta_resultados.mkdir(parents=True, exist_ok=True)
+(pasta_resultados / arquivo).write_bytes(png)
+foto_original = path.split("?", 1)[0].replace("'", "''")
+id_antigo = str(uuid.uuid4())
+sql('INSERT INTO "Simulacoes" ("Id", "FotoOriginalPath", "FotoResultadoPath", "Comprimento", '
+    '"Cor", "TipoCabelo", "MetodoMegaHair", "PromptUsado", "ValorEstimado", "CriadoEm", "ProviderUtilizado") '
+    f"VALUES ('{id_antigo}', '{foto_original}', 'resultados/{arquivo}', '30 cm', "
+    "'Castanho Escuro', 'Liso', 'Fita Adesiva', 'legacy long hair over the shoulders and chest', "
+    "1200, now(), 'OpenAI')")
+data = json.dumps({"fotoOriginalPath": path, "comprimento": "30 cm", "cor": "Castanho Escuro",
+    "tipoCabelo": "Liso", "metodoMegaHair": "Fita Adesiva", "forcarNovaGeracao": False}).encode()
+req = urllib.request.Request(base + "/api/simulacoes", data=data,
+    headers={"Content-Type": "application/json", "X-Simulador-Carteira": token}, method="POST")
+try:
+    with urllib.request.urlopen(req) as response:
+        status = response.status
+except urllib.error.HTTPError as error:
+    status = error.code
+assert status in (422, 500, 502), "Um resultado antigo de comprimento incorreto foi reutilizado."
+assert int(sql("SELECT count(*) FROM simulador_piloto_evento WHERE tipo='publico'")) == antes + 3
+print("O cache de 30 cm com prompt antigo não foi reutilizado.")
