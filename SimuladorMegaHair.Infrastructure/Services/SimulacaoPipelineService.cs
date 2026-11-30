@@ -317,13 +317,25 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
         string? originalPreservado = null;
         string? mascaraEdicao = null;
         string? alinhada = null;
+        string? zonaEdicao = null;
+        string? zonaComposicao = null;
+        string? rawPath = null;
         try
         {
             // A API recebe a resolução de análise existente. A composição usa a foto natural
             // em até 1536 px, preservando seus detalhes sem ampliar arquivos menores.
             originalPreservado = await ImagePreparer.PrepararParaOpenAiAsync(
                 originalPath, tempFolder, 1536, ct);
-            mascaraEdicao = await ComposicaoSegura.CriarMascaraEdicaoAsync(zonaPath, faceRect, tempFolder, ct);
+            using var cabeloOriginal = await SegmentacaoLocalCabelo.DetectarAsync(imagemPath, ct);
+            if (req.Modo == HairEditMode.Recolor && !SegmentacaoLocalCabelo.TemCabelo(cabeloOriginal))
+                throw new FotoInvalidaException("Não consegui identificar o cabelo para mudar a cor. Use uma foto frontal bem iluminada.");
+
+            using var guia = await Image.LoadAsync<L8>(zonaPath, ct);
+            using var zonaCompleta = SegmentacaoLocalCabelo.Unir(cabeloOriginal,
+                req.Modo == HairEditMode.Recolor ? null : guia, guia.Width, guia.Height);
+            zonaEdicao = Path.Combine(tempFolder, $"zona_edicao_{Guid.NewGuid():N}.png");
+            await zonaCompleta.SaveAsPngAsync(zonaEdicao, ct);
+            mascaraEdicao = await ComposicaoSegura.CriarMascaraEdicaoAsync(zonaEdicao, faceRect, tempFolder, ct);
             var prompt = OpenAiHairClient.BuildPromptChatGptStyle(
                 req.Comprimento, req.Cor, req.TipoCabelo, req.Modo.ToString());
             _logger.LogInformation("[OPENAI] Prompt: {Prompt}", prompt);
@@ -332,10 +344,10 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct, mascaraEdicao);
             _logger.LogInformation("[TEMPO] resposta OpenAI: {Ms}ms", etapa.ElapsedMilliseconds);
             etapa.Restart();
-            var rawPath = Path.Combine(outFolder, $"raw_openai_{Guid.NewGuid():N}.png");
+            rawPath = Path.Combine(tempFolder, $"raw_openai_{Guid.NewGuid():N}.png");
             await File.WriteAllBytesAsync(rawPath, bytes, ct);
             alinhada = await GeneratedAligner.AlinharAsync(
-                originalPreservado, rawPath, zonaPath, tempFolder, _logger, ct);
+                originalPreservado, rawPath, zonaEdicao, tempFolder, _logger, ct);
 
             _logger.LogInformation("[TEMPO] gravação e alinhamento: {Ms}ms", etapa.ElapsedMilliseconds);
             etapa.Restart();
@@ -346,8 +358,16 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             var rostoFinal = new Rectangle(
                 (int)Math.Floor(faceRect.X * sx), (int)Math.Floor(faceRect.Y * sy),
                 (int)Math.Ceiling(faceRect.Width * sx), (int)Math.Ceiling(faceRect.Height * sy));
+            using var cabeloGerado = await SegmentacaoLocalCabelo.DetectarAsync(alinhada, ct);
+            if (!SegmentacaoLocalCabelo.TemCabelo(cabeloGerado))
+                throw new FotoInvalidaException("O cabelo gerado não foi identificado com confiança. Use outra foto frontal bem iluminada.");
+
+            using var mascaraFinal = SegmentacaoLocalCabelo.Unir(cabeloOriginal,
+                req.Modo == HairEditMode.Recolor ? null : cabeloGerado, originalInfo.Width, originalInfo.Height);
+            zonaComposicao = Path.Combine(tempFolder, $"zona_composicao_{Guid.NewGuid():N}.png");
+            await mascaraFinal.SaveAsPngAsync(zonaComposicao, ct);
             var composto = await ComposicaoSegura.ComporAsync(
-                originalPreservado, alinhada, zonaPath, rostoFinal, outFolder, ct, suavizarBordaRosto: true);
+                originalPreservado, alinhada, zonaComposicao, rostoFinal, outFolder, ct, suavizarBordaRosto: true);
 
             _logger.LogInformation("[TEMPO] composição: {Ms}ms", etapa.ElapsedMilliseconds);
             _logger.LogInformation(
@@ -361,6 +381,9 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             if (originalPreservado is not null) LimparArquivosTemp(originalPreservado);
             if (mascaraEdicao is not null) LimparArquivosTemp(mascaraEdicao);
             if (alinhada is not null) LimparArquivosTemp(alinhada);
+            if (zonaEdicao is not null) LimparArquivosTemp(zonaEdicao);
+            if (zonaComposicao is not null) LimparArquivosTemp(zonaComposicao);
+            if (rawPath is not null) LimparArquivosTemp(rawPath);
         }
     }
 
