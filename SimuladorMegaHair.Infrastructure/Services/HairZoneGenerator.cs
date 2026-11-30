@@ -23,7 +23,7 @@ public sealed class HairZoneGenerator
         string imagemPrepPath, string masksFolder,
         float faceX, float faceY, float faceW, float faceH,
         string comprimento, HairEditMode modo, CancellationToken ct,
-        bool ajustada = false, string? tipoCabelo = null, int? cmExato = null)
+        bool ajustada = false, string? tipoCabelo = null, int? cmExato = null, bool removerPontasLongas = false)
     {
         var bytes = await File.ReadAllBytesAsync(imagemPrepPath, ct);
         var info = Image.Identify(bytes);
@@ -42,7 +42,7 @@ public sealed class HairZoneGenerator
         var m = Regex.Match(comprimento ?? "", @"\d+");
         int cm = m.Success && int.TryParse(m.Value, out var v) ? v : 60;
         // Zona generosa: um pouco mais longa que o pedido; em Recolor/Shorten, comprimento máximo.
-        int cmZona = cmExato ?? (modo == HairEditMode.Extend ? (ajustada ? Math.Min(90, cm + 10) : Math.Min(90, cm + 15)) : 90);
+        int cmZona = removerPontasLongas ? 90 : cmExato ?? (modo == HairEditMode.Extend ? (ajustada ? Math.Min(90, cm + 10) : Math.Min(90, cm + 15)) : 90);
 
         // Catálogo no formato mais largo (crespo + volumoso) só para dar espaço ao cabelo.
         // Zona "ajustada" (fallback sem segmentação): formato do próprio pedido, sem folga larga,
@@ -66,7 +66,7 @@ public sealed class HairZoneGenerator
         zona.Mutate(c => c.GaussianBlur(sigma));
         zona.Mutate(c => c.BinaryThreshold(0.08f));
 
-        ProtegerRosto(zona, head);
+        ProtegerRosto(zona, head, removerPontasLongas ? 1.20f : NeckEndY);
         zona.Mutate(c => c.GaussianBlur(3f));
 
         long white = 0;
@@ -95,7 +95,7 @@ public sealed class HairZoneGenerator
     private const float NeckStartY = 0.85f;
     private const float NeckEndY = 1.90f;
 
-    private static void ProtegerRosto(Image<L8> m, HeadBox head)
+    private static void ProtegerRosto(Image<L8> m, HeadBox head, float fimPescoço)
     {
         var fr = head.FaceRect;
 
@@ -117,7 +117,7 @@ public sealed class HairZoneGenerator
         int nx0 = Math.Max(0, (int)(cx - fr.Width * NeckHalfWidth));
         int nx1 = Math.Min(m.Width - 1, (int)(cx + fr.Width * NeckHalfWidth));
         int ny0 = Math.Max(0, (int)(fr.Y + fr.Height * NeckStartY));
-        int ny1 = Math.Min(m.Height - 1, (int)(fr.Y + fr.Height * NeckEndY));
+        int ny1 = Math.Min(m.Height - 1, (int)(fr.Y + fr.Height * fimPescoço));
         for (int y = ny0; y <= ny1; y++)
             for (int x = nx0; x <= nx1; x++) m[x, y] = new L8(0);
     }
