@@ -30,7 +30,8 @@ public sealed class OpenAiHairClient
         !string.IsNullOrWhiteSpace(_opts.ApiToken)
         && !string.IsNullOrWhiteSpace(_opts.Model);
 
-    public async Task<byte[]> EditarCabeloAsync(string imagemPngPath, string prompt, CancellationToken ct)
+    public async Task<byte[]> EditarCabeloAsync(
+        string imagemPngPath, string prompt, CancellationToken ct, string? mascaraPngPath = null)
     {
         if (!Configurado)
             throw new InvalidOperationException(
@@ -69,6 +70,20 @@ public sealed class OpenAiHairClient
         var imageContent = new StreamContent(imageStream);
         imageContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         form.Add(imageContent, "image", "image.png");
+
+        await using var maskStream = mascaraPngPath is null ? null : File.OpenRead(mascaraPngPath);
+        if (maskStream is not null)
+        {
+            var originalInfo = SixLabors.ImageSharp.Image.Identify(imagemPngPath);
+            var maskInfo = SixLabors.ImageSharp.Image.Identify(mascaraPngPath!);
+            if (originalInfo is null || maskInfo is null
+                || originalInfo.Width != maskInfo.Width || originalInfo.Height != maskInfo.Height)
+                throw new InvalidOperationException("A máscara de edição deve ter as mesmas dimensões da foto.");
+
+            var maskContent = new StreamContent(maskStream);
+            maskContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            form.Add(maskContent, "mask", "mask.png");
+        }
 
         using var req = new HttpRequestMessage(HttpMethod.Post, EditsUrl);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _opts.ApiToken);
@@ -112,7 +127,7 @@ public sealed class OpenAiHairClient
 
         if (string.Equals(modo, "Recolor", StringComparison.OrdinalIgnoreCase))
         {
-            return
+            return PromptBuilder.PreservarQualidade +
                 "Keep the exact same person, face, body, clothing, pose, lighting and background. " +
                 $"Only change the hair color to {corEn}, same length and style. " +
                 "Photorealistic photograph, no accessories, no headband, no ponytail.";
@@ -120,13 +135,13 @@ public sealed class OpenAiHairClient
 
         if (string.Equals(modo, "Shorten", StringComparison.OrdinalIgnoreCase))
         {
-            return
+            return PromptBuilder.PreservarQualidade +
                 "Keep the exact same person, face, body, clothing, pose, lighting and background. " +
                 $"Only change the hair to {corEn} {texEn} hair, {lenEn}, ending {whereEn}, worn loose and down. " + limite + " " +
                 "No ponytail, no bun, no braid, no headband, no accessories. Photorealistic photograph.";
         }
 
-        return
+        return PromptBuilder.PreservarQualidade +
             "Keep the exact same woman, the exact same face, body, clothing, pose, lighting and background. " +
             $"Only change the hair to realistic {corEn} hair with {texEn} texture, {lenEn}, ending {whereEn}. " +
             limite + " " +
