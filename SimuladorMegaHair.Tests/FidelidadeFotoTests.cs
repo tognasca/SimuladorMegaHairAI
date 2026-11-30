@@ -123,6 +123,31 @@ public sealed class FidelidadeFotoTests : IDisposable
                 Assert.Equal(original[x, y], composta[x, y]);
     }
 
+    [Fact]
+    public async Task BordaDoRostoMisturaSemAlterarPixelsProtegidos()
+    {
+        var foto = Path.Combine(pasta, "foto-borda.png");
+        var gerada = Path.Combine(pasta, "gerada-borda.png");
+        var mascara = Path.Combine(pasta, "mascara-borda.png");
+        var corOriginal = new Rgba32(80, 80, 80);
+        var corGerada = new Rgba32(220, 220, 220);
+        using var original = new Image<Rgba32>(160, 180, corOriginal);
+        using var editada = new Image<Rgba32>(160, 180, corGerada);
+        using var zona = new Image<L8>(160, 180, new L8(255));
+        await original.SaveAsPngAsync(foto);
+        await editada.SaveAsPngAsync(gerada);
+        await zona.SaveAsPngAsync(mascara);
+
+        var rosto = new Rectangle(40, 40, 80, 80);
+        var resultado = await ComposicaoSegura.ComporAsync(
+            foto, gerada, mascara, rosto, pasta, CancellationToken.None, suavizarBordaRosto: true);
+        using var composta = Image.Load<Rgba32>(resultado.CaminhoAbsoluto);
+        Assert.Equal(0, resultado.PixelsAlteradosNoRosto);
+        Assert.Equal(corOriginal, composta[40, 75]);
+        Assert.InRange(composta[39, 75].R, (byte)81, (byte)219);
+        Assert.Equal(corGerada, composta[33, 75]);
+    }
+
     private static Image<Rgba32> Textura(int largura, int altura)
     {
         var image = new Image<Rgba32>(largura, altura);
