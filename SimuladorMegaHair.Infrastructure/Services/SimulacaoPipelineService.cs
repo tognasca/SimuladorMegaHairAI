@@ -90,6 +90,10 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
+        var etapa = Stopwatch.StartNew();
+        var metodoEnv = (Environment.GetEnvironmentVariable("MEGAHAIR_METODO") ?? "").Trim().ToLowerInvariant();
+        var providerEfetivo = metodoEnv is "openai" or "gpt" or "chatgpt"
+            ? ImageProvider.OpenAI : req.Provider;
         _b64Cache.Clear();
         string? imagemPrep = null;
         string? maskPath = null;
@@ -104,7 +108,9 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             var imagemAbs = ResolverCaminho(req.ImagemOriginalPath);
             var tempFolder = GarantirPasta("wwwroot", "temp");
             imagemPrep = await ImagePreparer.PrepararParaOpenAiAsync(
-                imagemAbs, tempFolder, _rep.ImageSize);
+                imagemAbs, tempFolder, _rep.ImageSize, ct);
+            _logger.LogInformation("[TEMPO] preparação: {Ms}ms", etapa.ElapsedMilliseconds);
+            etapa.Restart();
 
             // 2. Rosto (obrigatório)
             var rosto = DetectarRostoSeguro(imagemPrep)
@@ -157,6 +163,9 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
                                   "Para ver o comprimento completo, envie uma foto enquadrada até a linha indicada no guia de foto.";
             }
 
+            _logger.LogInformation("[TEMPO] detecção e enquadramento: {Ms}ms", etapa.ElapsedMilliseconds);
+            etapa.Restart();
+
             // 3. Zona onde a edição é permitida (usada só no composite final)
             var masksFolder = GarantirPasta("wwwroot", "masks");
             var modoEdit = req.Modo;
@@ -164,16 +173,20 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             maskPath = await _zona.GerarAsync(
                 imagemPrep, masksFolder,
                 rosto.X, rosto.Y, rosto.Width, rosto.Height,
-                req.Comprimento, modoEdit, ct);
+                req.Comprimento, modoEdit, ct,
+                ajustada: providerEfetivo == ImageProvider.OpenAI && modoEdit == HairEditMode.Extend,
+                tipoCabelo: req.TipoCabelo);
 
-            zonaAjustadaPath = await _zona.GerarAsync(
+            // OpenAI usa uma única zona. Replicate mantém as duas variantes existentes.
+            zonaAjustadaPath = providerEfetivo == ImageProvider.OpenAI ? maskPath : await _zona.GerarAsync(
                 imagemPrep, masksFolder,
                 rosto.X, rosto.Y, rosto.Width, rosto.Height,
                 req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo);
 
             // Métodos guiados pela máscara do comprimento exato (ver MEGAHAIR_METODO). Padrão: kontext (texto).
             var metodoSel = (Environment.GetEnvironmentVariable("MEGAHAIR_METODO") ?? "kontext").Trim().ToLowerInvariant();
-            if (modoEdit == HairEditMode.Extend && (metodoSel == "flux2-guia" || metodoSel == "fill-mascara"))
+            if (providerEfetivo == ImageProvider.Replicate && modoEdit == HairEditMode.Extend
+                && (metodoSel == "flux2-guia" || metodoSel == "fill-mascara"))
             {
                 var mg = System.Text.RegularExpressions.Regex.Match(req.Comprimento ?? "", @"\d+");
                 int cmG = mg.Success && int.TryParse(mg.Value, out var vg) ? vg : 60;
@@ -183,17 +196,13 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
                     req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo, cmExato: cmG);
             }
 
-            var auditOverlay = await HairMaskAudit.SalvarAsync(
-                imagemPrep, maskPath,
-                GarantirPasta("wwwroot", "masks", "audit"),
-                _logger, ct);
+            string? auditOverlay = null;
+            if (_sim.SalvarAuditoriaMascara)
+                auditOverlay = await HairMaskAudit.SalvarAsync(
+                    imagemPrep, maskPath, GarantirPasta("wwwroot", "masks", "audit"), _logger, ct);
+            _logger.LogInformation("[TEMPO] máscaras: {Ms}ms", etapa.ElapsedMilliseconds);
 
-            // 4. Pipeline — OpenAI gpt-image-1 (tipo ChatGPT) é o caminho recomendado.
-            var metodoEnv = (Environment.GetEnvironmentVariable("MEGAHAIR_METODO") ?? "").Trim().ToLowerInvariant();
-            var providerEfetivo = metodoEnv is "openai" or "gpt" or "chatgpt"
-                ? ImageProvider.OpenAI
-                : req.Provider;
-
+            // 4. Pipeline do provedor efetivo.
             string resultadoUrl;
             string? aviso;
 
@@ -222,9 +231,11 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             return new SimulacaoResult
             {
                 ImagemResultadoPath = path,
-                ProviderUtilizado = req.Provider.ToString(),
+                ProviderUtilizado = providerEfetivo.ToString(),
                 TempoProcessamentoMs = sw.ElapsedMilliseconds,
-                Aviso = CombinarAvisos(string.IsNullOrEmpty(avisoQuadro) ? aviso : CombinarAvisos(aviso, avisoQuadro), $"Zona de edição (vermelho): {auditOverlay}")
+                Aviso = auditOverlay is null
+                    ? (string.IsNullOrEmpty(avisoQuadro) ? aviso : CombinarAvisos(aviso, avisoQuadro))
+                    : CombinarAvisos(string.IsNullOrEmpty(avisoQuadro) ? aviso : CombinarAvisos(aviso, avisoQuadro), $"Zona de edição (vermelho): {auditOverlay}")
             };
         }
         finally
@@ -312,12 +323,17 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
                 req.Comprimento, req.Cor, req.TipoCabelo, req.Modo.ToString());
             _logger.LogInformation("[OPENAI] Prompt: {Prompt}", prompt);
 
+            var etapa = Stopwatch.StartNew();
             var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct, mascaraEdicao);
+            _logger.LogInformation("[TEMPO] resposta OpenAI: {Ms}ms", etapa.ElapsedMilliseconds);
+            etapa.Restart();
             var rawPath = Path.Combine(outFolder, $"raw_openai_{Guid.NewGuid():N}.png");
             await File.WriteAllBytesAsync(rawPath, bytes, ct);
             alinhada = await GeneratedAligner.AlinharAsync(
                 originalPreservado, rawPath, zonaPath, tempFolder, _logger, ct);
 
+            _logger.LogInformation("[TEMPO] gravação e alinhamento: {Ms}ms", etapa.ElapsedMilliseconds);
+            etapa.Restart();
             var originalInfo = Image.Identify(originalPreservado);
             var analiseInfo = Image.Identify(imagemPath);
             var sx = (float)originalInfo.Width / analiseInfo.Width;
@@ -328,6 +344,7 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             var composto = await ComposicaoSegura.ComporAsync(
                 originalPreservado, alinhada, zonaPath, rostoFinal, outFolder, ct);
 
+            _logger.LogInformation("[TEMPO] composição: {Ms}ms", etapa.ElapsedMilliseconds);
             _logger.LogInformation(
                 "[OPENAI] pixels alterados no rosto = {N}; composição {W}x{H}; área editada = {P:P1}",
                 composto.PixelsAlteradosNoRosto, originalInfo.Width, originalInfo.Height, composto.AreaColadaPct);
