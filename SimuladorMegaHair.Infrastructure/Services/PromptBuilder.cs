@@ -1,6 +1,5 @@
 using SimuladorMegaHair.Domain.Enums;
 using SimuladorMegaHair.Domain.Models;
-using System.Text.RegularExpressions;
 
 namespace SimuladorMegaHair.Infrastructure.Services;
 
@@ -29,22 +28,8 @@ public static class PromptBuilder
 
     private static (string descricao, string local) ResolverComprimento(string comprimento)
     {
-        var match = Regex.Match(comprimento ?? string.Empty, @"\d+");
-
-        if (match.Success && int.TryParse(match.Value, out var cm))
-        {
-            return cm switch
-            {
-                <= 25 => ("very short pixie cut", "to the jawline"),
-                <= 35 => ("short bob", "to the chin"),
-                <= 45 => ("shoulder-length", "to the shoulders"),
-                <= 55 => ("medium-long", "past the shoulders to the upper chest"),
-                <= 65 => ("long", "down to mid-back"),
-                <= 75 => ("extra-long", "down to the waist"),
-                <= 90 => ("very long", "down to the hips"),
-                _ => ("extra-long", "down past the hips")
-            };
-        }
+        if (ComprimentosCabelo.Obter(comprimento) is { } alvo)
+            return (alvo.Descricao, alvo.Destino);
 
         var t = (comprimento ?? "").ToLowerInvariant();
         if (t.Contains("curto")) return ("short bob", "to the chin");
@@ -60,6 +45,7 @@ public static class PromptBuilder
         var tipoEn = TraduzirTipo(tipoCabelo);
         var distribuicao = CatalogoCoresCabelo.Distribuicao(cor);
         var (compEn, local) = ResolverComprimento(comprimento);
+        var limite = ComprimentosCabelo.Obter(comprimento)?.Instrucao ?? "";
 
         var descricao = modo switch
         {
@@ -71,11 +57,11 @@ public static class PromptBuilder
                 $"Natural {corEn} {tipoEn} hair, {compEn}, neatly cut with natural ends. Photograph.",
 
             _ =>  $"{corEn} {tipoEn} hair, {compEn}. {distribuicao} " +
-                  $"flowing down both sides {local}. Photograph."
+                  $"ending {local}, with natural strands on both sides of the face. Photograph."
         };
 
         return "Edit only the hair inside the supplied mask. Preserve the original face, body, clothing, and background unchanged. "
-               + descricao;
+               + descricao + (modo == HairEditMode.Recolor ? "" : " " + limite);
     }
 
     private static string BuildPromptBase(
@@ -89,19 +75,7 @@ public static class PromptBuilder
         var tipoEn = TraduzirTipo(tipoCabelo);
         var compEn = TraduzirComprimentoFeminino(comprimento);
         var metodoEn = TraduzirMetodo(metodo);
-        var comprimentoCmMatch = Regex.Match(comprimento ?? string.Empty, @"\d+");
-        var comprimentoCm = comprimentoCmMatch.Success && int.TryParse(comprimentoCmMatch.Value, out var cm)
-            ? cm
-            : 60;
-        var orientacaoComprimento = comprimentoCm switch
-        {
-            <= 45 => "The ends should fall around shoulder level, according to the requested length. ",
-            <= 55 => "The ends should fall around the upper chest, according to the requested length. ",
-            <= 65 => "The ends should fall around mid-back level, according to the requested length. ",
-            <= 75 => "The ends should fall around waist level, according to the requested length. ",
-            <= 90 => "The ends should fall around hip level, according to the requested length, not to the floor. ",
-            _ => "The ends should fall below hip level in proportion to the requested length, not unnaturally to the floor. "
-        };
+        var orientacaoComprimento = ComprimentosCabelo.Obter(comprimento)?.Instrucao ?? "";
 
         const string preserve =
             "Perform a localized edit on the supplied photograph. This is an image-editing task, NOT a scene-generation task. " +
@@ -121,7 +95,7 @@ public static class PromptBuilder
         if (modo == HairEditMode.Shorten)
         {
             return preserve +
-                $"Change only the hair to a realistic {corEn} {tipoEn} haircut, {compEn}. " +
+                $"Change only the hair to a realistic {corEn} {tipoEn} haircut, {compEn}. " + orientacaoComprimento + " " +
                 "Hair remains loose and down, with a modern salon shape and natural ends. " + avoid +
                 "Photorealistic result matching the original photograph.";
         }
@@ -135,8 +109,8 @@ public static class PromptBuilder
         }
 
         return preserve + hairstyle +
-            $"Extend the existing hair with {corEn} hair extensions, {tipoEn} texture, {compEn}. " +
-            orientacaoComprimento +
+            $"Set the hair to {corEn}, {tipoEn} texture, {compEn}. " +
+            orientacaoComprimento + " " +
             (string.IsNullOrWhiteSpace(metodoEn) ? "" : $"The requested extension application method is {metodoEn}; represent its attachment naturally and discreetly, without exposing artificial seams. ") +
             "Match the requested texture exactly; do not impose waves on straight, curly, or coily hair. " +
             "Blend extensions seamlessly into the existing roots; natural layered strands, realistic shine and moderate salon volume. " +
@@ -148,6 +122,8 @@ public static class PromptBuilder
     {
         var primary = BuildInpainting(comprimento, cor, tipoCabelo, metodo, modo);
         var negative = BuildNegative(cor);
+        var comprimentoFallback = modo == HairEditMode.Recolor ? "same existing hair length" : TraduzirComprimentoFeminino(comprimento);
+        var limite = modo == HairEditMode.Recolor ? "" : ComprimentosCabelo.Obter(comprimento)?.Instrucao ?? "";
 
         // Cada alternativa preserva as mesmas restrições. Nunca usar um fallback
         // genérico de "beautiful woman", pois isso incentiva a recriação da pessoa
@@ -155,15 +131,15 @@ public static class PromptBuilder
         yield return (primary, negative);
         yield return (
             "Edit only the hair inside the supplied mask in the exact input photograph. Do not create or alter any person, face, object, or background. " +
-            $"Extend the existing hair naturally using {TraduzirCor(cor)} hair, {TraduzirTipo(tipoCabelo)} texture, " +
-            $"{TraduzirComprimentoFeminino(comprimento)}. Preserve every non-hair region unchanged. Photorealistic hair-only edit.",
+            $"Set the hair to natural {TraduzirCor(cor)} hair, {TraduzirTipo(tipoCabelo)} texture, " +
+            $"{comprimentoFallback}. {limite} Preserve every non-hair region unchanged. Photorealistic hair-only edit.",
             negative);
         yield return (
             "Strict masked inpainting of the supplied photograph: modify hair only, within the supplied mask. " +
             "Do not generate a woman, face, body, second person, salon, or any new scene content. " +
             "Preserve the original face and background. " +
             $"Continue the existing roots into {TraduzirCor(cor)} {TraduzirTipo(tipoCabelo)} hair, " +
-            $"{TraduzirComprimentoFeminino(comprimento)}. Keep all non-hair pixels unchanged.",
+            $"{comprimentoFallback}. {limite} Keep all non-hair pixels unchanged.",
             negative);
     }
 
@@ -189,22 +165,7 @@ public static class PromptBuilder
         if (string.IsNullOrWhiteSpace(c)) return "medium-length";
 
         var texto = c.ToLowerInvariant().Trim();
-        var match = Regex.Match(texto, @"\d+");
-
-        if (match.Success && int.TryParse(match.Value, out int cm))
-        {
-            return cm switch
-            {
-                <= 25 => "very short pixie cut",
-                <= 35 => "short bob haircut",
-                <= 45 => "medium shoulder-length",      // Popular! Lob
-                <= 55 => "medium-long past shoulders",   // Bra-strap
-                <= 65 => "long mid-back length",
-                <= 75 => "extra-long waist-length",
-                <= 90 => "very long hip-length",
-                _ => "extra-long lower-hip length"
-            };
-        }
+        if (ComprimentosCabelo.Obter(c) is { } alvo) return alvo.Descricao;
 
         if (texto.Contains("curto")) return "short bob";
         if (texto.Contains("medio") || texto.Contains("médio")) return "medium lob";
