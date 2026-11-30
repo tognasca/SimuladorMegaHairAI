@@ -5,6 +5,11 @@ namespace SimuladorMegaHair.Infrastructure.Services;
 
 public static class PromptBuilder
 {
+    public const string PreservarQualidade =
+        "Preserve the source photograph's exposure, contrast, white balance, natural skin color, pores, " +
+        "fine detail, sharp focus and original lighting. Restrict changes to the hair. " +
+        "Keep the original camera framing and head position. ";
+
     /// <summary>
     /// Gera prompt principal para inpainting FLUX Fill.
     /// Prioriza vocabulário feminino de salão de beleza.
@@ -60,7 +65,7 @@ public static class PromptBuilder
                   $"ending {local}, with natural strands on both sides of the face. Photograph."
         };
 
-        return "Edit only the hair inside the supplied mask. Preserve the original face, body, clothing, and background unchanged. "
+        return PreservarQualidade + "Edit only the hair inside the supplied mask. Preserve the original face, body, clothing, and background unchanged. "
                + descricao + (modo == HairEditMode.Recolor ? "" : " " + limite);
     }
 
