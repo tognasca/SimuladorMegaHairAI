@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SimuladorMegaHair.Infrastructure.Configuration;
+using SimuladorMegaHair.Domain.Models;
 
 namespace SimuladorMegaHair.Infrastructure.Services;
 
@@ -135,6 +136,7 @@ public sealed class OpenAiHairClient
 
     private static string MapCor(string? cor)
     {
+        if (CatalogoCoresCabelo.Obter(cor) is { } catalogada) return catalogada.Descricao;
         var c = (cor ?? "").ToLowerInvariant()
             .Replace("á", "a").Replace("ã", "a").Replace("é", "e").Replace("ê", "e")
             .Replace("í", "i").Replace("ó", "o").Replace("ô", "o").Replace("ú", "u");
