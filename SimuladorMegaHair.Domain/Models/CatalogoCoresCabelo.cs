@@ -61,9 +61,16 @@ public static class CatalogoCoresCabelo
         return PorNome.GetValueOrDefault(chave);
     }
 
-    public static string Distribuicao(string? nome) => Obter(nome)?.Iluminado == true
-        ? "Retain the darker base and roots with the requested placement of highlights or gradual transition toward the ends."
-        : "Apply the selected shade consistently from roots to ends, retaining realistic strand reflections.";
+    public static string Distribuicao(string? nome)
+    {
+        var texto = Normalizar(nome);
+        var iluminado = Obter(nome)?.Iluminado
+            ?? (texto.Contains("iluminad") || texto.Contains("luzes") || texto.Contains("mechas")
+                || texto.Contains("highlight") || texto.Contains("balayage") || texto.Contains("ombre"));
+        return iluminado
+            ? "Retain the darker base and roots with the requested placement of highlights or gradual transition toward the ends."
+            : "Apply the selected shade consistently from roots to ends, retaining realistic strand reflections.";
+    }
 
     private static string Normalizar(string? nome)
     {
