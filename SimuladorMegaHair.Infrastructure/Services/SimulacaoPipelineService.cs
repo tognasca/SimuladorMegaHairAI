@@ -291,7 +291,7 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
         var prompt = OpenAiHairClient.BuildPromptChatGptStyle(
             req.Comprimento, req.Cor, req.TipoCabelo, req.Modo.ToString());
         var etapa = Stopwatch.StartNew();
-        var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct);
+        var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct, protegerEnquadramento: true);
         _logger.LogInformation("[TEMPO] resposta OpenAI: {Ms}ms", etapa.ElapsedMilliseconds);
 
         // A edição já contém uma foto completa. Compor com pixels da foto antiga

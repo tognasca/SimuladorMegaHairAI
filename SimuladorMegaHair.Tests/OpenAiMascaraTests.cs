@@ -43,6 +43,31 @@ public sealed class OpenAiMascaraTests : IDisposable
     }
 
     [Fact]
+    public async Task FotoVerticalGanhaFolgaNoTopoSemPerderPixelsDaEntrada()
+    {
+        using var image = new Image<Rgba32>(90, 160, new Rgba32(80, 40, 20));
+        var marca = new Rgba32(250, 20, 40);
+        image[45, 0] = marca;
+        image[45, 159] = marca;
+        var foto = Path.Combine(pasta, "vertical.png");
+        await image.SaveAsPngAsync(foto);
+        using var handler = new CapturaRequisicao();
+        using var http = new HttpClient(handler);
+        await Cliente(http).EditarCabeloAsync(foto, "preserve face", CancellationToken.None,
+            protegerEnquadramento: true);
+
+        using var enviada = Image.Load<Rgba32>(handler.Imagem!);
+        Assert.Equal(enviada.Width * 3, enviada.Height * 2);
+        int topo = (int)Math.Ceiling(enviada.Height * 0.10);
+        int centro = (enviada.Width - 90) / 2 + 45;
+        Assert.True(topo > 0);
+        Assert.Equal(marca, enviada[centro, topo]);
+        Assert.Equal(marca, enviada[centro, topo + 159]);
+        Assert.Equal(1, handler.Chamadas);
+        Assert.Contains("Preserve the empty space above the crown", handler.Campos["prompt"]);
+    }
+
+    [Fact]
     public async Task RecusaMascaraComOutroTamanhoAntesDeChamarAApi()
     {
         using var image = new Image<Rgba32>(32, 48);
@@ -78,6 +103,7 @@ public sealed class OpenAiMascaraTests : IDisposable
 
     private sealed class CapturaRequisicao : HttpMessageHandler
     {
+        public byte[]? Imagem { get; private set; }
         public int Chamadas { get; private set; }
         public Dictionary<string, string> Campos { get; } = new();
 
@@ -85,7 +111,11 @@ public sealed class OpenAiMascaraTests : IDisposable
         {
             Chamadas++;
             foreach (var campo in (MultipartFormDataContent)request.Content!)
-                Campos[campo.Headers.ContentDisposition!.Name!.Trim('"')] = await campo.ReadAsStringAsync(ct);
+            {
+                var nome = campo.Headers.ContentDisposition!.Name!.Trim('"');
+                if (nome == "image") Imagem = await campo.ReadAsByteArrayAsync(ct);
+                else Campos[nome] = await campo.ReadAsStringAsync(ct);
+            }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent("{\"data\":[{\"b64_json\":\"AQID\"}]}", Encoding.UTF8, "application/json")
