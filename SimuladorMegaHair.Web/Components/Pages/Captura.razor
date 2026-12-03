@@ -9,14 +9,17 @@
 <PageTitle>Sua transformação — Tati Mega Hair</PageTitle>
 
 <div class="mh-app">
+    @if (etapa == Etapa.Foto)
+    {
     <section class="tat-capture-intro">
         <span class="tat-page-eyebrow">TATI MEGA HAIR · EXPERIÊNCIA PERSONALIZADA</span>
         <h1>Seu próximo visual começa <em>aqui</em></h1>
         <p>Escolha sua foto, personalize o cabelo e visualize novas possibilidades com a sua própria imagem.</p>
     </section>
+    }
 
-    <section class="mh-tela" aria-label="Modo Salão">
-        <details open>
+    <section class="mh-tela mh-tela-salao" aria-label="Modo Salão">
+        <details>
             <summary>Espelhar na TV</summary>
             @if (controleTv is null)
             {
@@ -55,8 +58,6 @@
                 <li class="mh-atual">Sua foto</li><li>Comprimento</li><li>Cor</li><li>Textura</li><li>Transformação</li>
             </ol>
 
-            <h1 class="mh-titulo">✨ Sua transformação começa aqui</h1>
-            <p class="mh-subtitulo">Descubra como você ficaria com o mega hair dos seus sonhos.</p>
             @if (!string.IsNullOrWhiteSpace(ClienteNome))
             {
                 <p class="mh-cliente">Simulação para <strong>@ClienteNome</strong></p>
@@ -83,10 +84,14 @@
             }
 
             <div class="mh-acoes-principais">
-                <button type="button" class="mh-btn mh-btn-primario" @onclick="AbrirEspelhoAsync">📸 TIRAR FOTO</button>
-                <label for="mh-arquivo" class="mh-btn mh-btn-secundario" role="button" tabindex="0">🖼️ ESCOLHER DA GALERIA</label>
+                <button type="button" class="mh-btn mh-btn-primario" @onclick="AbrirEspelhoAsync">Tirar selfie</button>
+                <label for="mh-arquivo" class="mh-btn mh-btn-secundario" role="button" tabindex="0">Escolher da galeria</label>
             </div>
-            <p class="mh-nota">Use uma foto de frente, com boa iluminação, enquadrando do topo da cabeça até a cintura.</p>
+            <div class="mh-dicas" aria-label="Dicas para uma boa foto">
+                <div><span aria-hidden="true">☀️</span>Luz natural, sem sombras</div>
+                <div><span aria-hidden="true">🙂</span>De frente, olhando a câmera</div>
+                <div><span aria-hidden="true">💇‍♀️</span>Cabelo solto, da cabeça à cintura</div>
+            </div>
         </section>
     }
 
@@ -229,9 +234,21 @@
                     </select>
                 </div>
                 <div class="mh-metodo">
+                    <span class="mh-metodo-titulo">Volume</span>
+                    <div class="mh-volume" role="group" aria-label="Volume sugerido">
+                        @foreach (var (nome, gramas) in PresetsVolume)
+                        {
+                            <button type="button" aria-pressed="@(quantidadeGramas == gramas ? "true" : "false")"
+                                    @onclick="() => quantidadeGramas = gramas">@nome<small>@gramas g</small></button>
+                        }
+                    </div>
                     <label class="mh-metodo-titulo" for="mh-quantidade">Quantidade de cabelo (g)</label>
-                    <input id="mh-quantidade" class="form-control" type="number" min="1" step="1"
-                           inputmode="numeric" @bind="quantidadeGramas" />
+                    <div class="mh-quantidade">
+                        <button type="button" class="mh-passo-qtd" aria-label="Diminuir 10 gramas" @onclick="() => AjustarGramas(-10)">−</button>
+                        <input id="mh-quantidade" class="form-control" type="number" min="1" step="1"
+                               inputmode="numeric" @bind="quantidadeGramas" />
+                        <button type="button" class="mh-passo-qtd" aria-label="Aumentar 10 gramas" @onclick="() => AjustarGramas(10)">+</button>
+                    </div>
                 </div>
                 <button type="button" class="mh-link" @onclick="AbrirRecuperacaoPix">
                     Já comprei créditos
@@ -371,11 +388,11 @@
             }
             <div class="mh-carregando-miolo">
                 <div class="mh-anel" aria-hidden="true"><span>✦</span></div>
-                <h2 class="mh-titulo mh-titulo-menor">✨ Estamos preparando seu novo visual</h2>
+                <h2 class="mh-titulo mh-titulo-menor">Estamos preparando seu <em>novo visual</em></h2>
                 <p class="mh-fase">@(faseEnvio ? "Enviando sua foto…" : "Gerando sua simulação…")</p>
                 <p class="mh-dica" aria-hidden="true">@MensagensCarregamento[indiceMensagem % MensagensCarregamento.Length]</p>
                 <div class="mh-barra-indeterminada" aria-hidden="true"><span></span></div>
-                <small>Isso costuma levar cerca de 1 minuto. Não feche esta tela.</small>
+                <small>Costuma levar cerca de 1 minuto. Pode relaxar, já voltamos com o resultado.</small>
                 <button type="button" class="mh-link" @onclick="CancelarGeracao">Cancelar</button>
             </div>
         </section>
@@ -385,7 +402,7 @@
     @if (etapa == Etapa.Resultado && resultado is not null)
     {
         <section class="mh-tela mh-tela-resultado">
-            <h2 class="mh-titulo">@(comparadorPronto ? "✨ Seu novo visual está pronto!" : comparadorFalhou ? "Resultado da simulação" : "Carregando seu novo visual…")</h2>
+            <h2 class="mh-titulo">@(comparadorPronto ? "Seu novo visual está pronto!" : comparadorFalhou ? "Resultado da simulação" : "Carregando seu novo visual…")</h2>
 
             <div @key="tentativaComparador" class="mh-comp-wrap" id="mh-comp-wrap"
                  aria-hidden="@(!comparadorPronto ? "true" : "false")"
@@ -440,7 +457,7 @@
 
             <div class="mh-acoes-principais">
                 <button type="button" class="mh-btn mh-btn-primario" disabled="@(!comparadorPronto)" @onclick="CompartilharComTatiAsync">Enviar foto e orçamento para @NomeContatoSalao</button>
-                <a class="mh-link" href="@LinkWhatsAppTati()" @onclick="RegistrarCliqueWhatsAppAsync" target="_blank" rel="noopener">Abrir orçamento no WhatsApp</a>
+                <a class="mh-btn mh-btn-secundario mh-wa" href="@LinkWhatsAppTati()" @onclick="RegistrarCliqueWhatsAppAsync" target="_blank" rel="noopener">Agendar avaliação no WhatsApp</a>
                 @if (!string.IsNullOrEmpty(avisoCompartilhar))
                 {
                     <p class="mh-nota" role="status">@avisoCompartilhar</p>
@@ -609,6 +626,12 @@
     private string tipoCabelo = "Liso";
     private string metodo = "Fita Adesiva";
     private int? quantidadeGramas;
+
+    // Atalhos visuais de volume: apenas preenchem o mesmo campo de gramas (sem regra nova).
+    private static readonly (string Nome, int Gramas)[] PresetsVolume = { ("Leve", 100), ("Médio", 150), ("Volumoso", 200) };
+
+    private void AjustarGramas(int delta) =>
+        quantidadeGramas = Math.Clamp((quantidadeGramas ?? 150) + delta, 1, 5000);
     private ApiClient.OpcoesOrcamento? opcoesOrcamento;
     private readonly Dictionary<string, int> extrasSelecionados = new();
     private static readonly ApiClient.OpcaoOrcamento[] OrigensPadrao =

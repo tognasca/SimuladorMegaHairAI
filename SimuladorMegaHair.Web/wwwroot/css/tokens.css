@@ -1,0 +1,39 @@
+/* ═══ Design tokens — Beleza Editorial Contemporânea ═══
+   Fonte única de cores, tipografia, raios e sombras.
+   Os aliases legados (--bg, --mh-*, --lux-*) apontam para cá para que
+   páginas antigas (app.css) herdem a nova paleta sem alteração de markup. */
+:root {
+    color-scheme: light;
+    --ivory: #FAF7F2;
+    --ivory-deep: #F5EDE3;
+    --surface: #FFFFFF;
+    --line: #E5DDD3;
+    --line-strong: #D6C9BB;
+    --ink: #352723;
+    --ink-soft: #7A6A62;
+    --ink-faint: #A5958B;
+    --cta: #8B4E3E;
+    --cta-hover: #703C2E;
+    --cta-tint: #FBF1EC;
+    --ok: #2F7A4F;
+    --danger: #A4483B;
+
+    --font-serif: "Playfair Display", "Cormorant Garamond", Georgia, serif;
+    --font-sans: "Plus Jakarta Sans", -apple-system, "Segoe UI", Roboto, sans-serif;
+
+    --r-sm: 12px; --r-md: 18px; --r-lg: 24px; --r-pill: 999px;
+    --shadow-sm: 0 1px 2px rgba(53, 39, 35, .06);
+    --shadow-md: 0 8px 24px rgba(53, 39, 35, .08);
+    --shadow-cta: 0 8px 18px rgba(139, 78, 62, .28);
+    --safe-b: env(safe-area-inset-bottom, 0px);
+    --nav-h: 64px;
+
+    /* aliases legados */
+    --bg: var(--ivory); --card: var(--surface); --input: var(--ivory); --sidebar: var(--ivory-deep);
+    --border-soft: var(--line); --border-gold: var(--line-strong);
+    --gold: var(--cta); --gold-light: var(--cta); --terracotta: var(--cta); --terracotta-deep: var(--cta-hover);
+    --text-primary: var(--ink); --text-secondary: var(--ink-soft); --text-muted: var(--ink-faint); --error: var(--danger);
+    --mh-terracota: var(--cta); --mh-terracota-escuro: var(--cta-hover); --mh-bege: var(--ivory-deep);
+    --mh-branco: var(--surface); --mh-ouro: var(--cta); --mh-tinta: var(--ink); --mh-suave: var(--ink-soft);
+    --mh-linha: var(--line); --mh-erro: var(--danger);
+}
