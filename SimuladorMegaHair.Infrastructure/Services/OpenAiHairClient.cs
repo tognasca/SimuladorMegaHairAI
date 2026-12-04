@@ -10,7 +10,7 @@ using SixLabors.ImageSharp.PixelFormats;
 namespace SimuladorMegaHair.Infrastructure.Services;
 
 /// <summary>
-/// Cliente OpenAI gpt-image-1 — mesma família de modelo do ChatGPT.
+/// Cliente OpenAI GPT Image — mesma família de modelo do ChatGPT.
 /// Foto + prompt curto. Sem máscara obrigatória.
 /// </summary>
 public sealed class OpenAiHairClient
@@ -38,7 +38,7 @@ public sealed class OpenAiHairClient
     {
         if (!Configurado)
             throw new InvalidOperationException(
-                "OpenAI não configurada. Defina OpenAI:ApiToken (OpenAI__ApiToken) e Model=gpt-image-1.5.");
+                "OpenAI não configurada. Defina OpenAI:ApiToken (OpenAI__ApiToken) e Model=gpt-image-2.5-sunburst.");
 
         // Preferir retrato quando a foto original é mais alta que larga (evita cortar o corpo).
         var size = string.IsNullOrWhiteSpace(_opts.Size) ? "1024x1024" : _opts.Size;
@@ -73,7 +73,10 @@ public sealed class OpenAiHairClient
         {
             if (!string.IsNullOrWhiteSpace(_opts.Quality))
                 form.Add(new StringContent(_opts.Quality), "quality");
-            form.Add(new StringContent("high"), "input_fidelity");
+            // GPT Image 2.x does not accept the legacy fidelity override.
+            if (_opts.Model.Equals("gpt-image-1.5", StringComparison.OrdinalIgnoreCase) ||
+                _opts.Model.StartsWith("gpt-image-1.5-", StringComparison.OrdinalIgnoreCase))
+                form.Add(new StringContent("high"), "input_fidelity");
         }
 
         var imageContent = new StreamContent(imageStream);
@@ -99,7 +102,7 @@ public sealed class OpenAiHairClient
         req.Content = form;
 
         _log.LogInformation("[OPENAI] model={Model} size={Size}", _opts.Model, size);
-        _log.LogInformation("[OPENAI] prompt={Prompt}", prompt);
+        _log.LogInformation("[OPENAI] quality={Quality} mask={Mask}", _opts.Quality, mascaraPngPath is not null);
 
         using var resp = await _http.SendAsync(req, ct);
         var body = await resp.Content.ReadAsStringAsync(ct);
