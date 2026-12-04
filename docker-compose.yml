@@ -28,7 +28,7 @@ services:
       Jwt__Audience: ${JWT_AUDIENCE:-SimuladorMegaHair.Clients}
       Replicate__ApiToken: ${REPLICATE_API_TOKEN:?Defina REPLICATE_API_TOKEN no arquivo .env}
       OpenAI__ApiToken: ${OpenAI__ApiToken:-}
-      OpenAI__Model: ${OpenAI__Model:-gpt-image-1}
+      OpenAI__Model: ${OpenAI__Model:-gpt-image-2.5-sunburst}
       OpenAI__Size: ${OpenAI__Size:-1024x1024}
       OpenAI__Quality: ${OpenAI__Quality:-high}
       Pipeline__Metodo: ${MEGAHAIR_METODO:-openai}
