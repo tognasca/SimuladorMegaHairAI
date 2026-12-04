@@ -1,6 +1,6 @@
 /* Service worker do PWA. Blazor Server precisa de conexão (SignalR + IA), então NÃO há modo offline do simulador:
    o worker só acelera os arquivos estáticos e mostra uma página amigável quando a internet cai. */
-const VERSAO = 'mh-v3';
+const VERSAO = 'mh-v4';
 const OFFLINE = '/offline.html';
 const PRECACHE = [OFFLINE, '/css/app.css', '/css/tokens.css', '/css/editorial.css', '/css/espelho-camera.css', '/images/logo_tati.png', '/images/pwa/icon-192.png'];
 
