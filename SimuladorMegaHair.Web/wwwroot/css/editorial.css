@@ -298,3 +298,21 @@ a { color: inherit; }
 .mh-tela-salao .mh-btn { min-height: 44px; margin-top: 10px; }
 h1:focus, h2:focus, h3:focus { outline: none; }
 .tat-inner-main > :not(.tat-page-hero):not(.tat-page-section-heading):not(.tat-footer-note):not(.mh-app) { margin-left: 16px; margin-right: 16px; }
+
+/* Desktop editorial: preserve mobile flow and use available workspace. */
+@media (min-width: 900px) {
+ .tat-workspace { max-width: 1600px; width: 100%; }
+ .tat-rail { flex: 0 0 230px; position: sticky; top: 80px; }
+ .tat-main, .tat-inner-main { width: 100%; padding-inline: clamp(16px, 2vw, 36px); }
+ .mh-app { width: 100%; max-width: 960px; padding: 24px 0 48px; }
+ .mh-tela { padding: 24px 32px; }
+ .mh-tela-foto .mh-acoes-principais { flex-direction: row; }
+ .mh-tela-foto .mh-acoes-principais > * { flex: 1; }
+ .mh-moldura-camera { height: 260px; }
+ .mh-guia-tamanhos { grid-template-columns: repeat(auto-fit,minmax(100px,1fr)); }
+ .mh-cores { grid-template-columns: repeat(auto-fit,minmax(85px,1fr)); }
+ .mh-rodape-fixo { margin-inline: 0; }
+ .mh-comp-wrap:not(.mh-comp-full) { max-width: 520px; margin-inline: auto; }
+}
+.mh-install { position: fixed; right: 16px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 50; max-width: calc(100% - 32px); padding: 12px 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-md); font: 600 13px var(--font-sans); cursor: pointer; }
+@media(min-width:900px){ .mh-install { bottom: 24px; } }
