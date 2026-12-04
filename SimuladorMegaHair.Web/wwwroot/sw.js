@@ -1,6 +1,6 @@
 /* Service worker do PWA. Blazor Server precisa de conexão (SignalR + IA), então NÃO há modo offline do simulador:
    o worker só acelera os arquivos estáticos e mostra uma página amigável quando a internet cai. */
-const VERSAO = 'mh-v2';
+const VERSAO = 'mh-v3';
 const OFFLINE = '/offline.html';
 const PRECACHE = [OFFLINE, '/css/app.css', '/css/tokens.css', '/css/editorial.css', '/css/espelho-camera.css', '/images/logo_tati.png', '/images/pwa/icon-192.png'];
 
@@ -22,7 +22,7 @@ self.addEventListener('fetch', e => {
     if (estatico(url)) {                                                                 // estáticos: cache + atualiza em segundo plano
         e.respondWith(caches.open(VERSAO).then(async c => {
             const hit = await c.match(req);
-            const rede = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => hit);
+            const rede = fetch(req, {cache:'no-cache'}).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => hit);
             return (await rede) || hit || Response.error();
         }));
     }
