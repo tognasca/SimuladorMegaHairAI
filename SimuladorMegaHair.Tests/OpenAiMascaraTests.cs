@@ -36,7 +36,8 @@ public sealed class OpenAiMascaraTests : IDisposable
         Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
         Assert.Equal(1, handler.Chamadas);
         Assert.Equal("1", handler.Campos["n"]);
-        Assert.Equal("high", handler.Campos["input_fidelity"]);
+        Assert.Equal("gpt-image-2.5-sunburst", handler.Campos["model"]);
+        Assert.False(handler.Campos.ContainsKey("input_fidelity"));
         Assert.Equal("high", handler.Campos["quality"]);
         Assert.Equal("1024x1536", handler.Campos["size"]);
         Assert.Equal(usarMascara, handler.Campos.ContainsKey("mask"));
@@ -98,7 +99,7 @@ public sealed class OpenAiMascaraTests : IDisposable
     }
 
     private static OpenAiHairClient Cliente(HttpClient http) => new(http,
-        Options.Create(new OpenAIOptions { ApiToken = "token-apenas-para-teste", Model = "gpt-image-1", Quality = "high" }),
+        Options.Create(new OpenAIOptions { ApiToken = "token-apenas-para-teste", Model = "gpt-image-2.5-sunburst", Quality = "high" }),
         NullLogger<OpenAiHairClient>.Instance);
 
     private sealed class CapturaRequisicao : HttpMessageHandler
