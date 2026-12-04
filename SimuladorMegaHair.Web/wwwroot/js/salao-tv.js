@@ -17,10 +17,29 @@
         if (!url) img.removeAttribute('src');
     }
 
+    function mostrarEscolhas(tela) {
+        var painel = document.getElementById('escolhas'), grupos = document.getElementById('grupos'), ref = document.getElementById('referencia');
+        painel.hidden = true; grupos.textContent = ''; ref.hidden = true; ref.removeAttribute('src');
+        if (!tela.escolhas) return;
+        var dados; try { dados = JSON.parse(tela.escolhas); } catch (_) { return; }
+        painel.hidden = false; document.getElementById('titulo-escolhas').textContent = dados.titulo;
+        if (dados.referencia) { ref.src = dados.referencia; ref.hidden = false; }
+        dados.grupos.forEach(function(g) {
+            var bloco = document.createElement('section'); bloco.className = 'grupo';
+            var titulo = document.createElement('h3'); titulo.textContent = g.titulo; bloco.appendChild(titulo);
+            var lista = document.createElement('div'); lista.className = 'opcoes';
+            g.opcoes.forEach(function(o) {
+                var item = document.createElement('span'); item.className = 'opcao' + (o.selecionada ? ' sel' : '');
+                if (o.cor) { var amostra = document.createElement('span'); amostra.className = 'amostra'; amostra.style.backgroundColor = o.cor; item.appendChild(amostra); }
+                item.appendChild(document.createTextNode(o.nome)); lista.appendChild(item);
+            }); bloco.appendChild(lista); grupos.appendChild(bloco);
+        });
+    }
     function exibir(tela) {
+        mostrarEscolhas(tela);
         status.textContent = tela.fase === 'aguardando' ? 'Digite o código no tablet do salão.' :
             tela.fase === 'gerando' ? 'Preparando seu novo visual…' :
-            tela.estilo || 'Tudo pronto para a próxima transformação.';
+            tela.fase === 'foto' ? 'Vamos preparar sua fotografia.' : tela.fase === 'privado' ? 'Aguarde um instante.' : tela.estilo || 'Tudo pronto para a próxima transformação.';
         codigo.hidden = tela.fase !== 'aguardando';
         fotos.hidden = !(tela.antes || tela.depois);
         foto('original', 'antes', tela.antes);
