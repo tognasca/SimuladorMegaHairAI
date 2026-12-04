@@ -914,9 +914,39 @@
         var orcamento = exibirOrcamentoTv && final is { PrecoMegaHairProIndisponivel: false } && quantidadeGramas is > 0
             ? $"Estimativa do mega hair: R$ {final.ValorEstimado.ToString("N2", PtBr)} · {NotaSobConsulta()}"
             : null;
-        var fase = etapa == Etapa.Gerando ? "gerando" : "pronto";
-        if (!Salao.Mostrar(controle, new(fase, fotoTv ?? final?.FotoOriginalUrl,
-                final?.FotoResultadoUrl, estilo, orcamento)))
+        var fase = etapa switch { Etapa.Foto or Etapa.Revisao => "foto", Etapa.Estilo => "escolhas", Etapa.Gerando => "gerando", Etapa.Resultado => "resultado", Etapa.Orcamento => "orcamento", _ => "privado" };
+        string? escolhas = null;
+        if (etapa == Etapa.Estilo)
+        {
+            SalaoTv.Grupo Grupo(string titulo, IEnumerable<string> itens, string selecionado) =>
+                new(titulo, itens.Select(x => new SalaoTv.Opcao(x, x == selecionado)).ToArray());
+            var grupos = new List<SalaoTv.Grupo>();
+            string titulo;
+            string? referencia = null;
+            if (passoEstilo == 0)
+            {
+                titulo = "Escolha o comprimento";
+                grupos.Add(Grupo("Comprimento", comprimentos, comprimento));
+                referencia = $"/images/comprimentos/{comprimento.Replace(" cm", "")}.webp";
+            }
+            else if (passoEstilo == 1)
+            {
+                titulo = "Escolha a cor";
+                grupos.Add(Grupo("Família de cores", FamiliasCor, familiaCor));
+                grupos.Add(new("Tonalidades", CoresVisiveis.Select(x => new SalaoTv.Opcao(x, x == cor, Fios[x].Base)).ToArray()));
+            }
+            else
+            {
+                titulo = "Personalize seu mega hair";
+                grupos.Add(Grupo("Textura", tipos, tipoCabelo));
+                grupos.Add(Grupo("Método", metodos, metodo));
+                grupos.Add(new("Origem", origensDisponiveis.Select(x => new SalaoTv.Opcao(x.Nome, x.Id == origemCabelo)).ToArray()));
+                grupos.Add(new($"Volume · {quantidadeGramas ?? 0} g", PresetsVolume.Select(x => new SalaoTv.Opcao($"{x.Item1} · {x.Item2} g", quantidadeGramas == x.Item2)).ToArray()));
+            }
+            escolhas = System.Text.Json.JsonSerializer.Serialize(new SalaoTv.EscolhasTv(titulo, referencia, grupos.ToArray()), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        }
+        if (!Salao.Mostrar(controle, new(fase, fase == "privado" ? null : fotoTv ?? final?.FotoOriginalUrl,
+                final?.FotoResultadoUrl, estilo, orcamento, escolhas)))
         {
             DesconectarTv();
             mensagemTv = "A sessão da TV expirou. Use o novo código que aparece na TV.";
