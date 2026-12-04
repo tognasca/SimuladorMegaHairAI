@@ -280,6 +280,47 @@
             if (this._ativo) { this._ativo.destruir(); this._ativo = null; }
         },
 
+        async bancoHistorico() {
+            return await new Promise((resolve, reject) => {
+                const req = indexedDB.open('tati-historico-privado', 1);
+                req.onupgradeneeded = () => req.result.createObjectStore('simulacoes', {keyPath:'id'});
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        },
+        async guardarHistorico(id, antes, depois, descricao) {
+            const fotos = await Promise.all([antes, depois].map(async url => {
+                const r = await fetch(url, {cache:'no-store'});
+                if (!r.ok) throw new Error('Foto indisponível');
+                return await r.blob();
+            }));
+            const db = await this.bancoHistorico();
+            try {
+                await new Promise((resolve,reject) => {
+                    const tx = db.transaction('simulacoes','readwrite');
+                    tx.objectStore('simulacoes').put({id, antes:fotos[0], depois:fotos[1], descricao, data:Date.now()});
+                    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+                });
+            } finally { db.close(); }
+        },
+        async listarHistoricoLocal() {
+            const db = await this.bancoHistorico();
+            try {
+                const itens = await new Promise((resolve,reject) => {
+                    const r = db.transaction('simulacoes').objectStore('simulacoes').getAll();
+                    r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
+                });
+                return itens.sort((a,b)=>b.data-a.data).map(x=>({id:x.id, descricao:x.descricao, antes:URL.createObjectURL(x.antes), depois:URL.createObjectURL(x.depois)}));
+            } finally { db.close(); }
+        },
+        async limparHistoricoLocal() {
+            const db = await this.bancoHistorico();
+            try { await new Promise((resolve,reject)=>{
+                const tx=db.transaction('simulacoes','readwrite'); tx.objectStore('simulacoes').clear();
+                tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
+            }); } finally {db.close();}
+        },
+
         carteiraPix() {
             const chave = 'tatimegahair.carteiraPix';
             let token = localStorage.getItem(chave);
