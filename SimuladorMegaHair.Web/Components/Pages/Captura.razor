@@ -1116,6 +1116,11 @@
 
             etapa = Etapa.Resultado;
             RecarregarComparador();
+            if (string.IsNullOrWhiteSpace(TokenStore.Token))
+            {
+                try { await JS.InvokeVoidAsync("megaHairResultado.guardarHistorico", resultado.Id.ToString(), resultado.FotoOriginalUrl, resultado.FotoResultadoUrl, $"{resultado.Comprimento} · {resultado.Cor}"); }
+                catch (JSException) { avisoSalvar = "Não foi possível guardar o histórico neste dispositivo."; }
+            }
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Gone)
         {
