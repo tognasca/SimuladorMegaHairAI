@@ -352,3 +352,17 @@ html.mh-sem-rolagem, html.mh-sem-rolagem body { overflow: hidden; }
 }
 
 
+
+/* Light editorial camera chrome; never tint the captured image. */
+.mh-espelho { background: var(--ivory, #faf7f2); color: #352723; }
+.mh-espelho-topo, .mh-espelho-base { background: #faf7f2; border-color: #e4d5ca; }
+.mh-espelho-marca, .mh-espelho-marca small, .mh-espelho-titulo, .mh-icone, .mh-intensidade, .mh-filtro { color: #352723; }
+.mh-espelho-marca em, .mh-intensidade .mh-link, .mh-filtro.mh-ativo { color: #8b4e3e; }
+.mh-icone, .mh-efeito-icone { background: #fff; color: #8b4e3e; border-color: #d8b9aa; }
+.mh-filtro.mh-ativo .mh-efeito-icone { color: #8b4e3e; background: #f4e5dd; border-color: #8b4e3e; }
+.mh-palco { background: #eee3da; box-shadow: 0 12px 32px rgba(53,39,35,.15); border-color: #d8b9aa; }
+.mh-camera-erro { background: #faf7f2; color: #352723; }
+.mh-camera-erro strong, .mh-camera-erro .mh-btn-secundario { color: #8b4e3e; }
+.mh-filtros { background: #faf7f2; border-color: #e4d5ca; box-shadow: none; }
+.mh-video-oculto { opacity: .01; }
+@media(min-width:900px){ .mh-espelho-meio { padding: 12px 32px; } .mh-palco { max-width: 480px; } }
