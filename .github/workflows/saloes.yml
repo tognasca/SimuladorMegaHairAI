@@ -2,7 +2,7 @@ name: Cadastro de saloes
 
 on:
   push:
-    branches: [feat/isolamento-por-salao]
+    branches: [feat/isolamento-por-salao, feat/ui-editorial-redesign]
   pull_request:
     branches: [master]
 
@@ -44,6 +44,8 @@ jobs:
         run: dotnet test SimuladorMegaHair.Tests/SimuladorMegaHair.Tests.csproj -c Release
       - name: Compilar API
         run: dotnet build SimuladorMegaHair.Api/SimuladorMegaHair.Api.csproj -c Release
+      - name: Compilar Web
+        run: dotnet build SimuladorMegaHair.Web/SimuladorMegaHair.Web.csproj -c Release
       - name: Iniciar API
         working-directory: SimuladorMegaHair.Api
         run: |
