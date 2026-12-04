@@ -55,15 +55,14 @@
             const [okA, okD] = await Promise.all([esperarImagem(antes), esperarImagem(depois)]);
             if (!okA || !okD || document.getElementById(wrapId) !== wrap) return { ok: false };
 
-            // O quadro tem a proporção do "antes". Se o "depois" tiver outra proporção
-            // (não deveria, a foto é enviada em 2:3), as duas imagens usam object-fit:contain
-            // e NADA é esticado — apenas avisamos no console.
+            // Use the generated frame as reference, preserving the complete result.
+            // The original fills the same frame without stretching or cropping the crown.
             const arA = antes.naturalWidth / antes.naturalHeight;
             const arD = depois.naturalWidth / depois.naturalHeight;
-            wrap.style.setProperty('--ar', String(arA));
-            const desalinhado = Math.abs(arA - arD) / arA > 0.02;
+            wrap.style.setProperty('--ar', String(arD));
+            const desalinhado = Math.abs(arA - arD) / arD > 0.02;
             wrap.classList.toggle('mh-comp-desalinhado', desalinhado);
-            if (desalinhado) console.warn('[Resultado] Proporções diferentes: antes=' + arA.toFixed(3) + ' depois=' + arD.toFixed(3));
+            if (desalinhado) console.info('[Resultado] Quadro normalizado: antes=' + arA.toFixed(3) + ' depois=' + arD.toFixed(3));
 
             const botoesModo = [...wrap.querySelectorAll('[data-modo]')];
             let visualizacao = 'comparar';
