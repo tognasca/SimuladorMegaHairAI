@@ -10,7 +10,10 @@ public sealed class SalaoTv
     public record Pareamento(string Codigo, string Chave);
     public record Estado(string Revisao, Apresentacao Tela);
     public record Apresentacao(string Fase, string? Antes = null, string? Depois = null,
-        string? Estilo = null, string? Orcamento = null);
+        string? Estilo = null, string? Orcamento = null, string? Escolhas = null);
+    public record Opcao(string Nome, bool Selecionada, string? Cor = null);
+    public record Grupo(string Titulo, Opcao[] Opcoes);
+    public record EscolhasTv(string Titulo, string? Referencia, Grupo[] Grupos);
     private sealed class Sessao(string codigo)
     {
         public string Codigo { get; } = codigo;
