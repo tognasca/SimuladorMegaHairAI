@@ -366,3 +366,7 @@ html.mh-sem-rolagem, html.mh-sem-rolagem body { overflow: hidden; }
 .mh-filtros { background: #faf7f2; border-color: #e4d5ca; box-shadow: none; }
 .mh-video-oculto { opacity: .01; }
 @media(min-width:900px){ .mh-espelho-meio { padding: 12px 32px; } .mh-palco { max-width: 480px; } }
+
+/* Mostrar o sensor inteiro, sem zoom CSS nem distorção. */
+.mh-palco .mh-preview { object-fit: contain !important; object-position: center; }
+.mh-palco { width: min(100cqw, calc(100cqh * .75)); aspect-ratio: 3 / 4; }
