@@ -1,0 +1,39 @@
+@page "/meu-historico"
+@inject IJSRuntime JS
+<PageTitle>Minhas simulações</PageTitle>
+<section class="mh-tela">
+    <h1 class="mh-titulo">Minhas simulações</h1>
+    <p>Fotografias guardadas neste navegador. Em dispositivos compartilhados, outras pessoas podem acessá-las.</p>
+    <a href="/captura" class="mh-link">Nova simulação</a>
+    <button class="mh-btn mh-btn-secundario" @onclick="Limpar">Apagar histórico deste dispositivo</button>
+    @if (erro is not null) { <p role="alert">@erro</p> }
+    else if (itens.Length == 0) { <p>Nenhuma simulação guardada neste navegador.</p> }
+    @foreach (var item in itens)
+    {
+        <article class="card" @key="item.Id">
+            <strong>@item.Descricao</strong>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                <img src="@item.Antes" alt="Antes" style="width:100%;object-fit:contain" />
+                <img src="@item.Depois" alt="Depois" style="width:100%;object-fit:contain" />
+            </div>
+        </article>
+    }
+</section>
+@code {
+    private Item[] itens = Array.Empty<Item>();
+    private string? erro;
+    public sealed record Item(string Id, string Descricao, string Antes, string Depois);
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { itens = await JS.InvokeAsync<Item[]>("megaHairResultado.listarHistoricoLocal"); }
+        catch (JSException) { erro = "Não foi possível abrir o histórico local."; }
+        StateHasChanged();
+    }
+    private async Task Limpar()
+    {
+        if (!await JS.InvokeAsync<bool>("confirm", "Apagar todas as simulações deste navegador?")) return;
+        try { await JS.InvokeVoidAsync("megaHairResultado.limparHistoricoLocal"); itens = Array.Empty<Item>(); }
+        catch (JSException) { erro = "Não foi possível apagar o histórico."; }
+    }
+}
