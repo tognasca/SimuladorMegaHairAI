@@ -36,6 +36,7 @@
         });
     }
     var faseAnterior = '';
+    var modoRemotoAnterior = null;
     var main = document.querySelector('main');
     var controles = document.getElementById('controles');
     var studio = document.getElementById('studio');
@@ -52,6 +53,8 @@
         var gerando = tela.fase === 'gerando';
         var resultado = tela.fase === 'resultado' && !!tela.depois;
         if (faseAnterior !== tela.fase) main.setAttribute('data-modo','comparar');
+        if (tela.modo !== modoRemotoAnterior && ['comparar','antes','depois','ampliado'].indexOf(tela.modo) >= 0) main.setAttribute('data-modo', tela.modo);
+        modoRemotoAnterior = tela.modo;
         faseAnterior = tela.fase;
         loading.hidden = !gerando;
         studio.hidden = gerando;
