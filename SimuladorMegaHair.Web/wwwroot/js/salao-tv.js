@@ -35,16 +35,38 @@
             }); bloco.appendChild(lista); grupos.appendChild(bloco);
         });
     }
+    var faseAnterior = '';
+    var main = document.querySelector('main');
+    var controles = document.getElementById('controles');
+    var studio = document.getElementById('studio');
+    var loading = document.getElementById('loading');
+    controles.addEventListener('click', function(e) {
+        var modo = e.target.getAttribute('data-modo');
+        if (modo) main.setAttribute('data-modo', modo);
+        if (e.target.id === 'fullscreen') {
+            var fn = main.requestFullscreen || main.webkitRequestFullscreen;
+            if (fn) { try { var p = fn.call(main); if(p && p.catch) p.catch(function(){}); } catch(_){} }
+        }
+    });
     function exibir(tela) {
+        var gerando = tela.fase === 'gerando';
+        var resultado = tela.fase === 'resultado' && !!tela.depois;
+        if (faseAnterior !== tela.fase) main.setAttribute('data-modo','comparar');
+        faseAnterior = tela.fase;
+        loading.hidden = !gerando;
+        studio.hidden = gerando;
+        controles.hidden = !resultado;
+        studio.className = tela.escolhas ? 'com-escolhas' : '';
+        document.getElementById('mensagem-loading').textContent = tela.estilo || 'Preparando cada detalhe do seu novo visual…';
         mostrarEscolhas(tela);
         status.textContent = tela.fase === 'aguardando' ? 'Digite o código no tablet do salão.' :
             tela.fase === 'gerando' ? 'Preparando seu novo visual…' :
             tela.fase === 'foto' ? 'Vamos preparar sua fotografia.' : tela.fase === 'privado' ? 'Aguarde um instante.' : tela.estilo || 'Tudo pronto para a próxima transformação.';
         codigo.hidden = tela.fase !== 'aguardando';
-        fotos.hidden = !(tela.antes || tela.depois);
+        fotos.hidden = gerando || !(tela.antes || tela.depois);
         foto('original', 'antes', tela.antes);
         foto('simulacao', 'depois', tela.depois);
-        orcamento.hidden = !tela.orcamento;
+        orcamento.hidden = gerando || !tela.orcamento;
         orcamento.textContent = tela.orcamento || '';
     }
 
