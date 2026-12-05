@@ -31,6 +31,16 @@
             else
             {
                 <p>TV conectada</p>
+                @if (etapa == Etapa.Resultado)
+                {
+                    <div class="mh-tv-controles" role="group" aria-label="Controle remoto da TV">
+                        <p>Apresentação na TV</p>
+                        @foreach (var opcao in new[] { ("comparar", "Antes e depois"), ("depois", "Só depois"), ("antes", "Só antes"), ("ampliado", "Ampliar") })
+                        {
+                            <button type="button" class="mh-btn @(modoTv == opcao.Item1 ? "mh-btn-primario" : "mh-btn-secundario")" aria-pressed="@(modoTv == opcao.Item1 ? "true" : "false")" @onclick="() => AlterarModoTv(opcao.Item1)">@opcao.Item2</button>
+                        }
+                    </div>
+                }
                 @if (etapa == Etapa.Resultado && resultado is not null && !resultado.PrecoMegaHairProIndisponivel && quantidadeGramas is > 0)
                 {
                     <button type="button" class="mh-btn mh-btn-secundario" @onclick="() => exibirOrcamentoTv = !exibirOrcamentoTv">
@@ -578,6 +588,12 @@
     private string? controleTv;
     private string? mensagemTv;
     private bool exibirOrcamentoTv;
+    private string modoTv = "comparar";
+    private async Task AlterarModoTv(string modo)
+    {
+        modoTv = modo;
+        await AtualizarTvAsync();
+    }
     private ResultadoFoto? fotoSincronizada;
     private string? fotoTv;
 
@@ -875,6 +891,7 @@
     {
         if (controleTv is not null) Salao.Encerrar(controleTv);
         controleTv = null;
+        modoTv = "comparar";
         fotoSincronizada = null;
         fotoTv = null;
         exibirOrcamentoTv = false;
@@ -946,7 +963,7 @@
             escolhas = System.Text.Json.JsonSerializer.Serialize(new SalaoTv.EscolhasTv(titulo, referencia, grupos.ToArray()), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
         }
         if (!Salao.Mostrar(controle, new(fase, fase == "privado" ? null : fotoTv ?? final?.FotoOriginalUrl,
-                final?.FotoResultadoUrl, estilo, orcamento, escolhas)))
+                final?.FotoResultadoUrl, estilo, orcamento, escolhas, fase == "resultado" ? modoTv : null)))
         {
             DesconectarTv();
             mensagemTv = "A sessão da TV expirou. Use o novo código que aparece na TV.";
@@ -1071,6 +1088,7 @@
         indiceMensagem = 0;
         cancelamentoManual = false;
         etapa = Etapa.Gerando;
+        modoTv = "comparar";
         if (controleTv is { } controleGeracao)
             Salao.Mostrar(controleGeracao, new("gerando", null, null, $"{comprimento} · {cor} · {tipoCabelo}", null, null));
         StateHasChanged();
