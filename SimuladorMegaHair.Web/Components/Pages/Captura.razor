@@ -1071,6 +1071,8 @@
         indiceMensagem = 0;
         cancelamentoManual = false;
         etapa = Etapa.Gerando;
+        if (controleTv is { } controleGeracao)
+            Salao.Mostrar(controleGeracao, new("gerando", null, null, $"{comprimento} · {cor} · {tipoCabelo}", null, null));
         StateHasChanged();
         _ = CiclarMensagensAsync(ct);
 
