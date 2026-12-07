@@ -65,7 +65,8 @@ public sealed class OpenAiMascaraTests : IDisposable
                 Assert.Equal(image[x, y], enviada[x, y]);
         Assert.Equal(await File.ReadAllBytesAsync(foto), handler.Imagem!);
         Assert.Equal(1, handler.Chamadas);
-        Assert.Contains("Preserve the empty space above the crown", handler.Campos["prompt"]);
+        Assert.Contains("Keep the complete crown and hair tips inside the original frame.", handler.Campos["prompt"]);
+        Assert.Contains("Never extend or smear border pixels.", handler.Campos["prompt"]);
     }
 
     [Fact]
