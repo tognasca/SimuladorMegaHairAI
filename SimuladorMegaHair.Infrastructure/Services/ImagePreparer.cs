@@ -7,8 +7,7 @@ namespace SimuladorMegaHair.Infrastructure.Services;
 public static class ImagePreparer
 {
     /// <summary>
-    /// Prepara imagem para OpenAI: converte para PNG quadrado.
-    /// DALL-E 2 exige tamanhos: 256, 512 ou 1024 px quadrados.
+    /// Orienta a foto e converte para PNG, reduzindo apenas quando excede o limite informado.
     /// </summary>
     public static async Task<string> PrepararParaOpenAiAsync(
         string inputPath,
@@ -18,16 +17,17 @@ public static class ImagePreparer
     {
         using var image = await Image.LoadAsync<Rgba32>(inputPath, cancellationToken);
 
-        // Faz crop central quadrado e redimensiona
-        image.Mutate(ctx =>
+        if (tamanho <= 0) throw new ArgumentOutOfRangeException(nameof(tamanho));
+        image.Mutate(ctx => ctx.AutoOrient());
+        if (image.Width > tamanho || image.Height > tamanho)
         {
-            ctx.AutoOrient().Resize(new ResizeOptions
+            image.Mutate(ctx => ctx.Resize(new ResizeOptions
             {
                 Size = new Size(tamanho, tamanho),
                 Mode = ResizeMode.Max,
                 Position = AnchorPositionMode.Center
-            });
-        });
+            }));
+        }
 
         Directory.CreateDirectory(outputFolder);
         var outputPath = Path.Combine(outputFolder, $"prep_{Guid.NewGuid()}.png");

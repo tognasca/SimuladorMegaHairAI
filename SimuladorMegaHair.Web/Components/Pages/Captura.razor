@@ -3,8 +3,7 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JS
 @inject ApiClient Api
-@using Microsoft.AspNetCore.Components.Authorization
-@inject AuthenticationStateProvider Auth
+@inject AuthTokenStore TokenStore
 @inject SimuladorMegaHair.Web.Services.SalaoTv Salao
 @inject Microsoft.Extensions.Configuration.IConfiguration Config
 <PageTitle>Sua transformação — Tati Mega Hair</PageTitle>
@@ -16,37 +15,33 @@
         <p>Escolha sua foto, personalize o cabelo e visualize novas possibilidades com a sua própria imagem.</p>
     </section>
 
-    <AuthorizeView>
-        <Authorized>
-            <section class="mh-tela" aria-label="Modo Salão">
-                <details open="@(controleTv is not null)">
-                    <summary>Modo Salão · TV</summary>
-                    @if (controleTv is null)
-                    {
-                        <p>Abra <a href="/tv" target="_blank" rel="noopener">/tv</a> no navegador da Smart TV e digite o código abaixo.</p>
-                        <label for="salao-codigo">Código da TV</label>
-                        <input id="salao-codigo" class="form-control" inputmode="numeric" maxlength="6" @bind="codigoTv" />
-                        <button type="button" class="mh-btn mh-btn-secundario" @onclick="ParearTvAsync">Parear TV</button>
-                    }
-                    else
-                    {
-                        <p>TV conectada</p>
-                        @if (etapa == Etapa.Resultado && resultado is not null && !resultado.PrecoMegaHairProIndisponivel && quantidadeGramas is > 0)
-                        {
-                            <button type="button" class="mh-btn mh-btn-secundario" @onclick="() => exibirOrcamentoTv = !exibirOrcamentoTv">
-                                @(exibirOrcamentoTv ? "Ocultar orçamento na TV" : "Mostrar orçamento na TV")
-                            </button>
-                        }
-                        <button type="button" class="mh-btn mh-btn-secundario" @onclick="EncerrarTvAsync">Encerrar atendimento na TV</button>
-                    }
-                    @if (mensagemTv is not null)
-                    {
-                        <p role="status">@mensagemTv</p>
-                    }
-                </details>
-            </section>
-        </Authorized>
-    </AuthorizeView>
+    <section class="mh-tela" aria-label="Modo Salão">
+        <details open>
+            <summary>Espelhar na TV</summary>
+            @if (controleTv is null)
+            {
+                <p>Na Smart TV, abra o endereço deste simulador seguido de <a href="/tv" target="_blank" rel="noopener">/tv</a>. Digite abaixo o código exibido na TV.</p>
+                <label for="salao-codigo">Código da TV</label>
+                <input id="salao-codigo" class="form-control" inputmode="numeric" autocomplete="off" pattern="[0-9]{6}" maxlength="6" @bind="codigoTv" />
+                <button type="button" class="mh-btn mh-btn-secundario" @onclick="ParearTv">Parear TV</button>
+            }
+            else
+            {
+                <p>TV conectada</p>
+                @if (etapa == Etapa.Resultado && resultado is not null && !resultado.PrecoMegaHairProIndisponivel && quantidadeGramas is > 0)
+                {
+                    <button type="button" class="mh-btn mh-btn-secundario" @onclick="() => exibirOrcamentoTv = !exibirOrcamentoTv">
+                        @(exibirOrcamentoTv ? "Ocultar orçamento na TV" : "Mostrar orçamento na TV")
+                    </button>
+                }
+                <button type="button" class="mh-btn mh-btn-secundario" @onclick="EncerrarTvAsync">Encerrar atendimento na TV</button>
+            }
+            @if (mensagemTv is not null)
+            {
+                <p role="status">@mensagemTv</p>
+            }
+        </details>
+    </section>
 
     @* O seletor de arquivo fica SEMPRE no DOM: o <label for> abre a galeria direto
        (gesto nativo do toque), e o JS processa a foto assim que ela é escolhida. *@
@@ -168,6 +163,7 @@
                              width="420" height="420" />
                         <figcaption aria-live="polite">
                             <strong>Referência visual · @comprimento</strong>
+                            <span>@ComprimentosCabelo.Obter(comprimento)?.Referencia</span>
                             <span>A altura varia de pessoa para pessoa.</span>
                         </figcaption>
                     </figure>
@@ -176,11 +172,20 @@
             else if (passoEstilo == 1)
             {
                 <h2 class="mh-titulo mh-titulo-menor">Escolha a cor</h2>
+                <div class="mh-chips" role="group" aria-label="Família de cores">
+                    @foreach (var familia in FamiliasCor)
+                    {
+                        <button type="button" class="mh-chip @(familiaCor == familia ? "mh-sel" : "")"
+                                aria-pressed="@(familiaCor == familia ? "true" : "false")"
+                                @onclick="() => familiaCor = familia">@familia</button>
+                    }
+                </div>
+                <p class="mh-nota" aria-live="polite">Cor selecionada <strong>@cor</strong></p>
                 <div class="mh-cores" role="radiogroup" aria-label="Cor">
-                    @foreach (var c in cores)
+                    @foreach (var c in CoresVisiveis)
                     {
                         var t = Fios[c];
-                        <button type="button" role="radio" aria-checked="@(cor == c ? "true" : "false")"
+                        <button type="button" role="radio" aria-label="@c" aria-checked="@(cor == c ? "true" : "false")"
                                 class="mh-cor @(cor == c ? "mh-sel" : "")" @onclick="() => cor = c"
                                 style="--fio-escuro:@t.Escuro; --fio-base:@t.Base; --fio-claro:@t.Claro">
                             <span class="mh-cor-fios"></span>
@@ -412,7 +417,7 @@
 
             @if (comparadorFalhou)
             {
-                <div class="mh-alerta" role="alert">Não consegui abrir a imagem gerada. <button type="button" class="mh-link" @onclick="RecarregarComparador">Recarregar imagem</button></div>
+                <div class="mh-alerta" role="alert">Não consegui abrir a imagem gerada. Verifique a conexão e tente novamente. <button type="button" class="mh-link" disabled="@renovandoComparador" @onclick="RecarregarComparador">@(renovandoComparador ? "Atualizando imagem…" : "Recarregar imagem")</button></div>
             }
 
             <div class="mh-resultado-meta">
@@ -567,6 +572,7 @@
     private string? fotoServidorPath;
     private string? erro;
     private SimulacaoResponse? resultado;
+    private bool renovandoComparador;
 
     private bool espelhoAberto, cameraPronta, cameraMultipla, cameraFrontal = true;
     private string? erroCamera;
@@ -589,8 +595,12 @@
     private DotNetObjectReference<Captura>? selfRef;
 
     // ── Catálogo de opções (mesmos valores do original) ──────────────────────
-    private readonly List<string> comprimentos = new() { "30 cm", "40 cm", "45 cm", "55 cm", "65 cm", "75 cm", "85 cm" };
-    private readonly List<string> cores = new() { "Preto", "Castanho Escuro", "Castanho Claro", "Loiro Escuro", "Loiro Médio", "Loiro Claro", "Loiro Platinado", "Ruivo", "Grisalho" };
+    private static readonly List<string> comprimentos = ComprimentosCabelo.Opcoes.Select(cm => $"{cm} cm").ToList();
+    private static readonly string[] FamiliasCor = CatalogoCoresCabelo.Opcoes.Select(c => c.Familia)
+        .Distinct().Prepend("Todas").ToArray();
+    private string familiaCor = "Todas";
+    private IEnumerable<string> CoresVisiveis => CatalogoCoresCabelo.Opcoes
+        .Where(c => familiaCor == "Todas" || c.Familia == familiaCor).Select(c => c.Nome);
     // O backend também aceita "Crespo"; a especificação desta tela pede três opções.
     private readonly List<string> tipos = new() { "Liso", "Ondulado", "Cacheado" };
     private List<string> metodos = new() { "Fita Adesiva", "Queratina", "Micro Link", "Costurado" };
@@ -622,20 +632,9 @@
         new("golden", "Golden"), new("clean", "Clean"), new("portrait", "Portrait")
     };
 
-    // Tons de cada cor: sombra, base e brilho. Não existem fotos de fios no catálogo
-    // (o catálogo do backend são máscaras de comprimento), então as amostras são desenhadas.
-    private static readonly Dictionary<string, (string Escuro, string Base, string Claro)> Fios = new()
-    {
-        ["Preto"] = ("#0F0B0A", "#241A17", "#4A3A34"),
-        ["Castanho Escuro"] = ("#2A170F", "#4A2C20", "#7A4A35"),
-        ["Castanho Claro"] = ("#5A3622", "#81543A", "#B27A55"),
-        ["Loiro Escuro"] = ("#7A5528", "#A47745", "#D2A56B"),
-        ["Loiro Médio"] = ("#9A7433", "#C39A5A", "#E8C88C"),
-        ["Loiro Claro"] = ("#BF9A55", "#E4C98C", "#F7E6BD"),
-        ["Loiro Platinado"] = ("#C9BFA8", "#EDE6D6", "#FBF7EC"),
-        ["Ruivo"] = ("#6E2A1A", "#A74A32", "#D9805A"),
-        ["Grisalho"] = ("#7D7C77", "#AAA9A3", "#D8D7D1")
-    };
+    // Sombra, base e brilho usados nas amostras da seleção de cores.
+    private static readonly Dictionary<string, (string Escuro, string Base, string Claro)> Fios =
+        CatalogoCoresCabelo.Opcoes.ToDictionary(c => c.Nome, c => (c.Escuro, c.Base, c.Claro));
 
     // Estas mensagens não indicam progresso: o backend não informa etapas. Descrevem os cuidados
     // da simulação, sem afirmar que algo já foi concluído.
@@ -688,7 +687,7 @@
     protected override async Task OnInitializedAsync()
     {
         if (!string.IsNullOrWhiteSpace(ComprimentoSugerido) && comprimentos.Contains(ComprimentoSugerido)) comprimento = ComprimentoSugerido;
-        if (!string.IsNullOrWhiteSpace(CorSugerida) && cores.Contains(CorSugerida)) cor = CorSugerida;
+        if (CatalogoCoresCabelo.Obter(CorSugerida) is { } sugerida) cor = sugerida.Nome;
         if (!string.IsNullOrWhiteSpace(TipoSugerido) && tipos.Contains(TipoSugerido)) tipoCabelo = TipoSugerido;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(6));
         opcoesOrcamento = await Api.ObterOpcoesOrcamentoAsync(timeout.Token);
@@ -705,6 +704,8 @@
     {
         if (firstRender)
         {
+            await TokenStore.RestaurarAsync();
+            StateHasChanged();
             selfRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("megaHairEspelho.registrarArquivo", "mh-arquivo", selfRef);
         }
@@ -841,11 +842,8 @@
     };
 
     // ── Revisão e navegação ──────────────────────────────────────────────────
-    private async Task ParearTvAsync()
+    private void ParearTv()
     {
-        if ((await Auth.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated != true)
-            return;
-
         controleTv = Salao.Parear(codigoTv.Trim());
         mensagemTv = controleTv is null ? "Código inválido, usado ou expirado. Confira o código na TV." : null;
         codigoTv = "";
@@ -870,12 +868,6 @@
     private async Task AtualizarTvAsync()
     {
         if (controleTv is not { } controle) return;
-        if ((await Auth.GetAuthenticationStateAsync()).User.Identity?.IsAuthenticated != true)
-        {
-            DesconectarTv();
-            return;
-        }
-
         var atual = etapa is Etapa.Foto or Etapa.Revisao ? null : foto;
         if (atual != fotoSincronizada)
         {
@@ -1071,7 +1063,7 @@
                 throw new InvalidOperationException("A simulação não retornou imagem.");
 
             etapa = Etapa.Resultado;
-            RecarregarComparador();
+            IniciarComparador();
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Gone)
         {
@@ -1084,7 +1076,7 @@
         {
             etapa = Etapa.Estilo;
             passoEstilo = 2;
-            erro = "Sua geração gratuita está indisponível. Fale com o salão para continuar.";
+            erro = "Aguarde um pouco e tente gerar novamente. Se continuar, fale com o salão.";
             previaPixConfirmada = previaConfirmada;
             precoPixConfirmado = precoConfirmado;
             await AbrirCreditosAsync(forcarNova);
@@ -1361,7 +1353,7 @@
         StateHasChanged();
         try
         {
-            var r = await JS.InvokeAsync<ResultadoSalvar>("megaHairResultado.salvar", UrlParaSalvar(), "minha-transformacao-tati-megahair.png");
+            var r = await JS.InvokeAsync<ResultadoSalvar>("megaHairResultado.salvar", resultado.FotoResultadoUrl, "minha-transformacao-tati-megahair.png");
             if (r.Ok) { salvo = true; }
             else if (r.Motivo == "cancelado") { /* a cliente fechou a folha de compartilhar */ }
             else avisoSalvar = "Não consegui salvar direto. Abra a imagem e segure o dedo sobre ela (ou clique com o botão direito) para salvar.";
@@ -1370,22 +1362,34 @@
         finally { salvando = false; }
     }
 
-    // Baixa pela própria origem do site (/baixar/resultado/...), sem depender de CORS na API pública.
-    private string UrlParaSalvar()
+    private async Task RecarregarComparador()
     {
-        var url = resultado?.FotoResultadoUrl;
-        if (string.IsNullOrWhiteSpace(url)) return string.Empty;
+        var atual = resultado;
+        if (atual is null || renovandoComparador) return;
+
+        renovandoComparador = true;
         try
         {
-            var caminho = Uri.TryCreate(url, UriKind.Absolute, out var abs) ? abs.AbsolutePath : url;
-            var nome = System.IO.Path.GetFileName(caminho);
-            if (!string.IsNullOrWhiteSpace(nome)) return "/baixar/resultado/" + Uri.EscapeDataString(nome);
+            var links = await Api.RenovarLinksSimulacaoAsync(atual.Id, atual.FotoResultadoUrl);
+            if (resultado != atual) return;
+            if (links is not null)
+            {
+                atual.FotoOriginalUrl = links.FotoOriginalUrl;
+                atual.FotoResultadoUrl = links.FotoResultadoUrl;
+            }
+            IniciarComparador();
         }
-        catch { /* usa a URL original */ }
-        return url;
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException)
+        {
+            if (resultado == atual) IniciarComparador();
+        }
+        finally
+        {
+            renovandoComparador = false;
+        }
     }
 
-    private void RecarregarComparador()
+    private void IniciarComparador()
     {
         tentativaComparador++;
         comparadorPronto = false;

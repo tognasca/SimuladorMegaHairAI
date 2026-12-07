@@ -3,6 +3,9 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SimuladorMegaHair.Infrastructure.Configuration;
+using SimuladorMegaHair.Domain.Models;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace SimuladorMegaHair.Infrastructure.Services;
 
@@ -29,7 +32,9 @@ public sealed class OpenAiHairClient
         !string.IsNullOrWhiteSpace(_opts.ApiToken)
         && !string.IsNullOrWhiteSpace(_opts.Model);
 
-    public async Task<byte[]> EditarCabeloAsync(string imagemPngPath, string prompt, CancellationToken ct)
+    public async Task<byte[]> EditarCabeloAsync(
+        string imagemPngPath, string prompt, CancellationToken ct, string? mascaraPngPath = null,
+        bool protegerEnquadramento = false)
     {
         if (!Configurado)
             throw new InvalidOperationException(
@@ -50,7 +55,13 @@ public sealed class OpenAiHairClient
             catch { /* mantém size configurado */ }
         }
 
-        await using var imageStream = File.OpenRead(imagemPngPath);
+        await using Stream imageStream = protegerEnquadramento && mascaraPngPath is null
+            && (size is "1024x1536" or "1024x1024" or "1536x1024")
+            ? await PrepararEnquadramentoAsync(imagemPngPath, size, ct)
+            : File.OpenRead(imagemPngPath);
+        if (protegerEnquadramento)
+            prompt += " Keep the complete head, crown and hair tips inside the frame. " +
+                      "Preserve the empty space above the crown. Do not zoom in, crop, or move the subject.";
         using var form = new MultipartFormDataContent();
 
         form.Add(new StringContent(_opts.Model), "model");
@@ -68,6 +79,20 @@ public sealed class OpenAiHairClient
         var imageContent = new StreamContent(imageStream);
         imageContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         form.Add(imageContent, "image", "image.png");
+
+        await using var maskStream = mascaraPngPath is null ? null : File.OpenRead(mascaraPngPath);
+        if (maskStream is not null)
+        {
+            var originalInfo = SixLabors.ImageSharp.Image.Identify(imagemPngPath);
+            var maskInfo = SixLabors.ImageSharp.Image.Identify(mascaraPngPath!);
+            if (originalInfo is null || maskInfo is null
+                || originalInfo.Width != maskInfo.Width || originalInfo.Height != maskInfo.Height)
+                throw new InvalidOperationException("A máscara de edição deve ter as mesmas dimensões da foto.");
+
+            var maskContent = new StreamContent(maskStream);
+            maskContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+            form.Add(maskContent, "mask", "mask.png");
+        }
 
         using var req = new HttpRequestMessage(HttpMethod.Post, EditsUrl);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _opts.ApiToken);
@@ -101,16 +126,59 @@ public sealed class OpenAiHairClient
         throw new InvalidOperationException("Resposta OpenAI sem b64_json nem url.");
     }
 
+    private static async Task<Stream> PrepararEnquadramentoAsync(string caminho, string tamanho, CancellationToken ct)
+    {
+        using var foto = await Image.LoadAsync<Rgba32>(caminho, ct);
+        var (proporcaoLargura, proporcaoAltura) = tamanho switch
+        {
+            "1024x1536" => (2, 3),
+            "1536x1024" => (3, 2),
+            _ => (1, 1)
+        };
+
+        // Expande a tela sem cortar nem redimensionar a foto já preparada.
+        var alturaMinima = (int)Math.Ceiling(foto.Height / 0.86);
+        var escala = Math.Max(
+            (foto.Width + proporcaoLargura - 1) / proporcaoLargura,
+            (alturaMinima + proporcaoAltura - 1) / proporcaoAltura);
+        int largura = escala * proporcaoLargura, altura = escala * proporcaoAltura;
+        int margemTopo = (int)Math.Ceiling(altura * 0.10);
+        int margemLateral = (largura - foto.Width) / 2;
+        using var quadro = new Image<Rgba32>(largura, altura);
+        // Estende os pixels das bordas para dar contexto à IA sem inserir uma moldura.
+        for (int y = 0; y < altura; y++)
+        {
+            ct.ThrowIfCancellationRequested();
+            int origemY = Math.Clamp(y - margemTopo, 0, foto.Height - 1);
+            for (int x = 0; x < largura; x++)
+                quadro[x, y] = foto[Math.Clamp(x - margemLateral, 0, foto.Width - 1), origemY];
+        }
+
+        var stream = new MemoryStream();
+        try
+        {
+            await quadro.SaveAsPngAsync(stream, ct);
+            stream.Position = 0;
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
+    }
+
     public static string BuildPromptChatGptStyle(
         string comprimento, string cor, string tipoCabelo, string modo = "Extend")
     {
         var corEn = MapCor(cor);
         var texEn = MapTextura(tipoCabelo);
         var (lenEn, whereEn) = MapComprimento(comprimento);
+        var limite = ComprimentosCabelo.Obter(comprimento)?.Instrucao ?? "";
 
         if (string.Equals(modo, "Recolor", StringComparison.OrdinalIgnoreCase))
         {
-            return
+            return PromptBuilder.PreservarQualidade +
                 "Keep the exact same person, face, body, clothing, pose, lighting and background. " +
                 $"Only change the hair color to {corEn}, same length and style. " +
                 "Photorealistic photograph, no accessories, no headband, no ponytail.";
@@ -118,16 +186,16 @@ public sealed class OpenAiHairClient
 
         if (string.Equals(modo, "Shorten", StringComparison.OrdinalIgnoreCase))
         {
-            return
+            return PromptBuilder.PreservarQualidade +
                 "Keep the exact same person, face, body, clothing, pose, lighting and background. " +
-                $"Only change the hair to {corEn} {texEn} hair, {lenEn}, ending {whereEn}, worn loose and down. " +
+                $"Only change the hair to {corEn} {texEn} hair, {lenEn}, ending {whereEn}, worn loose and down. " + limite + " " +
                 "No ponytail, no bun, no braid, no headband, no accessories. Photorealistic photograph.";
         }
 
-        return
-            "Keep the exact same woman, the exact same face, body, clothing, pose, lighting and background. " +
-            $"Only change the hair: apply realistic long {corEn} hair extensions with {texEn} texture, {lenEn}, " +
-            $"falling naturally loose over both shoulders and the chest, ending {whereEn}. " +
+        return PromptBuilder.PreservarQualidade +
+            "Keep the exact same person, the exact same face, body, clothing, pose, lighting and background. " +
+            $"Only change the hair to realistic {corEn} hair with {texEn} texture, {lenEn}, ending {whereEn}. " +
+            limite + " " +
             "Hair must be completely loose and down — no ponytail, no pigtails, no bun, no braid, no headband, " +
             "no hair tie, no clips, no accessories. Seamless blend at the roots, natural gravity, photorealistic. " +
             "This is a professional virtual hair-extension preview, not a new portrait.";
@@ -135,6 +203,7 @@ public sealed class OpenAiHairClient
 
     private static string MapCor(string? cor)
     {
+        if (CatalogoCoresCabelo.Obter(cor) is { } catalogada) return catalogada.Descricao;
         var c = (cor ?? "").ToLowerInvariant()
             .Replace("á", "a").Replace("ã", "a").Replace("é", "e").Replace("ê", "e")
             .Replace("í", "i").Replace("ó", "o").Replace("ô", "o").Replace("ú", "u");
@@ -164,17 +233,7 @@ public sealed class OpenAiHairClient
 
     private static (string len, string where) MapComprimento(string? c)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(c ?? "", @"\d+");
-        int cm = m.Success && int.TryParse(m.Value, out var v) ? v : 60;
-        return cm switch
-        {
-            <= 30 => ("shoulder-length", "at the shoulders"),
-            <= 42 => ("almost shoulder-length", "just above the chest"),
-            <= 50 => ("chest-length", "at the chest"),
-            <= 60 => ("long", "just below the chest"),
-            <= 75 => ("very long", "near the navel"),
-            <= 90 => ("extra-long waist-length", "at the waist"),
-            _ => ("extra-long", "below the waist")
-        };
+        var alvo = ComprimentosCabelo.Obter(c) ?? ComprimentosCabelo.Obter("60 cm")!;
+        return (alvo.Descricao, alvo.Destino);
     }
 }

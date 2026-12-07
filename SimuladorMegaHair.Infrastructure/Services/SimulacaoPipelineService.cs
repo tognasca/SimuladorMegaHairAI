@@ -90,6 +90,10 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
         CancellationToken ct = default)
     {
         var sw = Stopwatch.StartNew();
+        var etapa = Stopwatch.StartNew();
+        var metodoEnv = (Environment.GetEnvironmentVariable("MEGAHAIR_METODO") ?? "").Trim().ToLowerInvariant();
+        var providerEfetivo = metodoEnv is "openai" or "gpt" or "chatgpt"
+            ? ImageProvider.OpenAI : req.Provider;
         _b64Cache.Clear();
         string? imagemPrep = null;
         string? maskPath = null;
@@ -104,7 +108,9 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             var imagemAbs = ResolverCaminho(req.ImagemOriginalPath);
             var tempFolder = GarantirPasta("wwwroot", "temp");
             imagemPrep = await ImagePreparer.PrepararParaOpenAiAsync(
-                imagemAbs, tempFolder, _rep.ImageSize);
+                imagemAbs, tempFolder, _rep.ImageSize, ct);
+            _logger.LogInformation("[TEMPO] preparação: {Ms}ms", etapa.ElapsedMilliseconds);
+            etapa.Restart();
 
             // 2. Rosto (obrigatório)
             var rosto = DetectarRostoSeguro(imagemPrep)
@@ -157,52 +163,46 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
                                   "Para ver o comprimento completo, envie uma foto enquadrada até a linha indicada no guia de foto.";
             }
 
-            // 3. Zona onde a edição é permitida (usada só no composite final)
-            var masksFolder = GarantirPasta("wwwroot", "masks");
-            var modoEdit = req.Modo;
-            // AJUSTE: use os campos reais do seu FaceBox (X, Y, Width, Height).
-            maskPath = await _zona.GerarAsync(
-                imagemPrep, masksFolder,
-                rosto.X, rosto.Y, rosto.Width, rosto.Height,
-                req.Comprimento, modoEdit, ct);
-
-            zonaAjustadaPath = await _zona.GerarAsync(
-                imagemPrep, masksFolder,
-                rosto.X, rosto.Y, rosto.Width, rosto.Height,
-                req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo);
-
-            // Métodos guiados pela máscara do comprimento exato (ver MEGAHAIR_METODO). Padrão: kontext (texto).
-            var metodoSel = (Environment.GetEnvironmentVariable("MEGAHAIR_METODO") ?? "kontext").Trim().ToLowerInvariant();
-            if (modoEdit == HairEditMode.Extend && (metodoSel == "flux2-guia" || metodoSel == "fill-mascara"))
-            {
-                var mg = System.Text.RegularExpressions.Regex.Match(req.Comprimento ?? "", @"\d+");
-                int cmG = mg.Success && int.TryParse(mg.Value, out var vg) ? vg : 60;
-                guiaPath = await _zona.GerarAsync(
-                    imagemPrep, masksFolder,
-                    rosto.X, rosto.Y, rosto.Width, rosto.Height,
-                    req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo, cmExato: cmG);
-            }
-
-            var auditOverlay = await HairMaskAudit.SalvarAsync(
-                imagemPrep, maskPath,
-                GarantirPasta("wwwroot", "masks", "audit"),
-                _logger, ct);
-
-            // 4. Pipeline — OpenAI gpt-image-1 (tipo ChatGPT) é o caminho recomendado.
-            var metodoEnv = (Environment.GetEnvironmentVariable("MEGAHAIR_METODO") ?? "").Trim().ToLowerInvariant();
-            var providerEfetivo = metodoEnv is "openai" or "gpt" or "chatgpt"
-                ? ImageProvider.OpenAI
-                : req.Provider;
+            _logger.LogInformation("[TEMPO] detecção e enquadramento: {Ms}ms", etapa.ElapsedMilliseconds);
+            etapa.Restart();
 
             string resultadoUrl;
             string? aviso;
+            string? auditOverlay = null;
 
             if (providerEfetivo == ImageProvider.OpenAI)
             {
-                (resultadoUrl, aviso) = await PipelineOpenAiAsync(imagemPrep, req, faceRect, ct);
+                (resultadoUrl, aviso) = await PipelineOpenAiAsync(imagemPrep, req, ct);
             }
             else if (providerEfetivo == ImageProvider.Replicate)
             {
+                var masksFolder = GarantirPasta("wwwroot", "masks");
+                var modoEdit = req.Modo;
+                maskPath = await _zona.GerarAsync(
+                    imagemPrep, masksFolder, rosto.X, rosto.Y, rosto.Width, rosto.Height,
+                    req.Comprimento, modoEdit, ct);
+                zonaAjustadaPath = await _zona.GerarAsync(
+                    imagemPrep, masksFolder, rosto.X, rosto.Y, rosto.Width, rosto.Height,
+                    req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo);
+
+                // Métodos guiados pela máscara do comprimento exato (ver MEGAHAIR_METODO). Padrão: kontext (texto).
+                var metodoSel = (Environment.GetEnvironmentVariable("MEGAHAIR_METODO") ?? "kontext").Trim().ToLowerInvariant();
+                if (modoEdit == HairEditMode.Extend
+                    && (metodoSel == "flux2-guia" || metodoSel == "fill-mascara"))
+                {
+                    var mg = System.Text.RegularExpressions.Regex.Match(req.Comprimento ?? "", @"\d+");
+                    int cmG = mg.Success && int.TryParse(mg.Value, out var vg) ? vg : 60;
+                    guiaPath = await _zona.GerarAsync(
+                        imagemPrep, masksFolder,
+                        rosto.X, rosto.Y, rosto.Width, rosto.Height,
+                        req.Comprimento, modoEdit, ct, ajustada: true, tipoCabelo: req.TipoCabelo, cmExato: cmG);
+                }
+
+                if (_sim.SalvarAuditoriaMascara)
+                    auditOverlay = await HairMaskAudit.SalvarAsync(
+                        imagemPrep, maskPath, GarantirPasta("wwwroot", "masks", "audit"), _logger, ct);
+                _logger.LogInformation("[TEMPO] máscaras: {Ms}ms", etapa.ElapsedMilliseconds);
+
                 (resultadoUrl, aviso) = await PipelineKontextHairAsync(
                     imagemPrep, maskPath, zonaAjustadaPath, guiaPath, req, modoEdit, foraDoQuadro, yAlvoPx, faceRect, ct);
             }
@@ -221,9 +221,11 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             return new SimulacaoResult
             {
                 ImagemResultadoPath = path,
-                ProviderUtilizado = req.Provider.ToString(),
+                ProviderUtilizado = providerEfetivo.ToString(),
                 TempoProcessamentoMs = sw.ElapsedMilliseconds,
-                Aviso = CombinarAvisos(string.IsNullOrEmpty(avisoQuadro) ? aviso : CombinarAvisos(aviso, avisoQuadro), $"Zona de edição (vermelho): {auditOverlay}")
+                Aviso = auditOverlay is null
+                    ? (string.IsNullOrEmpty(avisoQuadro) ? aviso : CombinarAvisos(aviso, avisoQuadro))
+                    : CombinarAvisos(string.IsNullOrEmpty(avisoQuadro) ? aviso : CombinarAvisos(aviso, avisoQuadro), $"Zona de edição (vermelho): {auditOverlay}")
             };
         }
         finally
@@ -284,63 +286,29 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
     //  OPENAI gpt-image-1 (mesma família do ChatGPT)
     // ═══════════════════════════════════════════════════════════
     private async Task<(string url, string? aviso)> PipelineOpenAiAsync(
-        string imagemPath,
-        SimulacaoRequest req,
-        Rectangle faceRect,
-        CancellationToken ct)
+        string imagemPath, SimulacaoRequest req, CancellationToken ct)
     {
-        if (!_openAi.Configurado)
-            throw new InvalidOperationException(
-                "OpenAI:ApiToken não configurada. Defina appsettings, User Secrets ou OpenAI__ApiToken.");
-
         var prompt = OpenAiHairClient.BuildPromptChatGptStyle(
             req.Comprimento, req.Cor, req.TipoCabelo, req.Modo.ToString());
-        _logger.LogInformation("[OPENAI] Prompt: {Prompt}", prompt);
+        var etapa = Stopwatch.StartNew();
+        var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct, protegerEnquadramento: true);
+        _logger.LogInformation("[TEMPO] resposta OpenAI: {Ms}ms", etapa.ElapsedMilliseconds);
 
-        var bytes = await _openAi.EditarCabeloAsync(imagemPath, prompt, ct);
-
-        var outFolder = GarantirPasta("wwwroot", "resultados");
+        // A edição já contém uma foto completa. Compor com pixels da foto antiga
+        // aqui pode recolocar mechas removidas e criar uma emenda na raiz.
         var nome = $"{Guid.NewGuid():N}.png";
-        var finalPath = Path.Combine(outFolder, nome);
-        await File.WriteAllBytesAsync(finalPath, bytes, ct);
-
-        // Cópia raw para auditoria (mesmo arquivo base)
-        var rawPath = Path.Combine(outFolder, $"raw_openai_{Path.GetFileNameWithoutExtension(nome)}.png");
-        File.Copy(finalPath, rawPath, overwrite: true);
-        _logger.LogInformation("[OPENAI] Resultado salvo (sem composição de rosto): {Path}", finalPath);
-
-        // NÃO colar o rosto original por cima: isso causava "rosto duplicado"
-        // quando o modelo deslocava levemente a face. O gpt-image já preserva identidade.
-        // Se no futuro precisar de proteção extra, alinhar landmarks antes de compor.
-
-        var rel = "resultados/" + nome;
-        return (rel, "OpenAI gpt-image (resultado direto, sem overlay de rosto).");
-    }
-
-    private static async Task CriarMascaraProtecaoRostoAsync(
-        string imagemPath, Rectangle face, string outPath, CancellationToken ct)
-    {
-        using var img = await Image.LoadAsync<Rgba32>(imagemPath, ct);
-        int W = img.Width, H = img.Height;
-        using var m = new Image<L8>(W, H);
-        for (int y = 0; y < H; y++)
-            for (int x = 0; x < W; x++)
-                m[x, y] = new L8(255);
-
-        float cx = face.X + face.Width / 2f;
-        float cy = face.Y + face.Height * 0.48f;
-        float rx = face.Width * 0.42f;
-        float ry = face.Height * 0.48f;
-        for (int y = Math.Max(0, (int)(cy - ry)); y <= Math.Min(H - 1, (int)(cy + ry)); y++)
-            for (int x = Math.Max(0, (int)(cx - rx)); x <= Math.Min(W - 1, (int)(cx + rx)); x++)
-            {
-                float nx = (x - cx) / rx, ny = (y - cy) / ry;
-                if (nx * nx + ny * ny <= 1f)
-                    m[x, y] = new L8(0);
-            }
-
-        m.Mutate(c => c.GaussianBlur(2.5f));
-        await m.SaveAsPngAsync(outPath, ct);
+        var pasta = GarantirPasta("wwwroot", "resultados");
+        var caminho = Path.Combine(pasta, nome);
+        try
+        {
+            await File.WriteAllBytesAsync(caminho, bytes, ct);
+        }
+        catch
+        {
+            LimparArquivosTemp(caminho);
+            throw;
+        }
+        return ($"resultados/{nome}", null);
     }
 
     private async Task<(string url, string? aviso)> PipelineKontextHairAsync(
@@ -378,7 +346,7 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
                 {
                     input = new
                     {
-                        prompt = KontextPrompt.BuildGuiado(req.Cor, req.TipoCabelo),
+                        prompt = KontextPrompt.BuildGuiado(req.Cor, req.TipoCabelo, req.Comprimento),
                         input_images = new[] { ConverterBase64(guiaFotoPath) },
                         aspect_ratio = "match_input_image",
                         output_format = "jpg",
@@ -396,7 +364,7 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
                     {
                         image = ConverterBase64(imagemPath),
                         mask = ConverterBase64(guiaPath!),
-                        prompt = KontextPrompt.BuildFill(req.Cor, req.TipoCabelo),
+                        prompt = KontextPrompt.BuildFill(req.Cor, req.TipoCabelo, req.Comprimento),
                         steps = Math.Clamp(_rep.FluxSteps, 15, 50),
                         guidance = Math.Clamp(_rep.FluxGuidance, 1.5d, 100d),
                         safety_tolerance = 2,
@@ -608,8 +576,8 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
             float yAlvo = topo + cm * headH / 23f;
             bool fora = req.Modo == HairEditMode.Extend && yAlvo > info.Height;
 
-            var promptGuia = KontextPrompt.BuildGuiado(req.Cor, req.TipoCabelo);
-            var promptFill = KontextPrompt.BuildFill(req.Cor, req.TipoCabelo);
+            var promptGuia = KontextPrompt.BuildGuiado(req.Cor, req.TipoCabelo, req.Comprimento);
+            var promptFill = KontextPrompt.BuildFill(req.Cor, req.TipoCabelo, req.Comprimento);
             var b64Guia = ConverterBase64(guiaFotoPath);
             var b64Orig = ConverterBase64(imagemPrep);
             var b64Mask = ConverterBase64(guiaPath);
@@ -730,8 +698,9 @@ public sealed class SimulacaoPipelineService : IImageSimulationService
 
         var corEn = KontextPrompt.Cor(req.Cor, out _);
         var tex = KontextPrompt.Textura(req.TipoCabelo);
-        var prompt = $"{corEn} hair with {tex}, the same strands of hair continuing straight down over the chest " +
-                     "and shoulders, same color, texture and thickness as the hair above. Photograph.";
+        var prompt = $"{corEn} hair with {tex}. Continue the existing strands naturally toward the requested endpoint. " +
+                     (ComprimentosCabelo.Obter(req.Comprimento)?.Instrucao ?? "") +
+                     " Keep the same color, texture and thickness as the hair above. Photograph.";
 
         var body = new
         {

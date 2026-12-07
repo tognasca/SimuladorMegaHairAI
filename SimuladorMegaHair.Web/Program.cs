@@ -66,6 +66,20 @@ if (!app.Environment.IsDevelopment())
 // botão de câmera simplesmente não vai aparecer/funcionar no iPad.
 // Ver Properties/launchSettings.json e README de deploy para gerar/
 // confiar o certificado local em cada dispositivo do salão.
+// O endereço curto da Tati abre a TV no mesmo host que atende o tablet.
+app.Use(async (context, next) =>
+{
+    if (context.Request.Host.Host.Equals("tv.tatimegahair.com.br", StringComparison.OrdinalIgnoreCase)
+        && context.Request.Path == "/"
+        && (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)))
+    {
+        context.Response.Redirect("https://simulador.tatimegahair.com.br/tv");
+        return;
+    }
+
+    await next(context);
+});
+
 app.UseHttpsRedirection();
 
 app.UseStaticFiles();
