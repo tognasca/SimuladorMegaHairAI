@@ -209,6 +209,9 @@ public class SimulacoesController : ControllerBase
         if (request.PreviaConfirmada && request.PrecoConfirmado != precoAtual)
             return Conflict(new { erro = "O orçamento foi atualizado. Revise o valor antes de gerar." });
 
+        var promptAtual = PromptBuilder.BuildInpainting(
+            request.Comprimento, request.Cor, request.TipoCabelo, request.MetodoMegaHair, HairEditMode.Extend) + " [resultado-integral-enquadrado-v1]";
+
         // ── Cache: mesma foto + mesmos parâmetros + mesmo provider ──
         Simulacao? existente = null;
         if (request.Modo == HairEditMode.Extend && !request.ForcarNovaGeracao)
@@ -219,7 +222,8 @@ public class SimulacoesController : ControllerBase
                          && s.Cor == request.Cor
                          && s.TipoCabelo == request.TipoCabelo
                          && s.MetodoMegaHair == request.MetodoMegaHair
-                         && s.ProviderUtilizado == request.Provider.ToString())
+                         && s.ProviderUtilizado == request.Provider.ToString()
+                         && s.PromptUsado == promptAtual)
                 .OrderByDescending(s => s.CriadoEm)
                 .FirstOrDefaultAsync(ct);
         }
@@ -238,7 +242,7 @@ public class SimulacoesController : ControllerBase
         if (!equipe && !ajustes.PublicoAtivo)
             return StatusCode(403, new { erro = "Geração pública indisponível. Fale com o salão." });
 
-        if (!equipe)
+        if (!equipe && creditos.Ativo)
         {
             carteira = CreditosSimulacao.Carteira(Request.Headers["X-Simulador-Carteira"].ToString());
             if (carteira is null)
@@ -366,20 +370,6 @@ public class SimulacoesController : ControllerBase
             // ── Calcula orçamento ───────────────────────────────
             var valor = precoAtual ?? _orcamentoService.Calcular(request.Comprimento, request.MetodoMegaHair);
 
-            // ── Prompt para auditoria ───────────────────────────
-            var prompt = request.Provider switch
-            {
-                //ImageProvider.OpenAI => PromptBuilder.BuildOpenAI(
-                //    request.Comprimento, request.Cor,
-                //    request.TipoCabelo, request.MetodoMegaHair),
-
-                //ImageProvider.Local => PromptBuilder.BuildLocal(
-                //    request.Comprimento, request.Cor, request.TipoCabelo),
-
-                _ => PromptBuilder.BuildInpainting(
-                    request.Comprimento, request.Cor, request.TipoCabelo, request.MetodoMegaHair, HairEditMode.Extend)
-            };
-
             // ── Persiste ────────────────────────────────────────
             var simulacao = new Simulacao
             {
@@ -390,7 +380,7 @@ public class SimulacoesController : ControllerBase
                 Cor = request.Cor,
                 TipoCabelo = request.TipoCabelo,
                 MetodoMegaHair = request.MetodoMegaHair,
-                PromptUsado = prompt,
+                PromptUsado = promptAtual,
                 ValorEstimado = valor,
                 ProviderUtilizado = resultado.ProviderUtilizado,
                 TempoProcessamentoMs = resultado.TempoProcessamentoMs

@@ -1,8 +1,8 @@
 ﻿using System.Linq;
+using SimuladorMegaHair.Domain.Models;
 using SimuladorMegaHair.Domain.Enums;
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace SimuladorMegaHair.Infrastructure.Services;
 
@@ -15,14 +15,18 @@ public static class KontextPrompt
         var corEn = Cor(cor, out _);
         var tex = Textura(tipo);
         var (comp, local) = Comprimento(comprimento);
+        var limite = foraDoQuadro && modo == HairEditMode.Extend
+            ? "Let the hair continue beyond the lower image boundary. Keep the original framing and person size."
+            : ComprimentosCabelo.Obter(comprimento)?.Instrucao ?? "";
 
         // Se o comprimento pedido passa da borda inferior da foto, o modelo não vê onde "termina":
         // pedimos que o cabelo desça até a borda, com as pontas fora da foto.
         var fim = foraDoQuadro
             ? "reaching all the way down to the bottom edge of the photo, so the ends of the hair are out of frame"
-            : $"ending {local}";
+            : local;
 
-        var corFrase = $"The hair color is exactly {corEn}, evenly from roots to ends, not lighter and not darker. ";
+        var distribuicao = CatalogoCoresCabelo.Distribuicao(cor);
+        var corFrase = $"The requested hair color is {corEn}. {distribuicao} ";
 
         const string natural =
             "The hair must look like real natural human hair, worn loose and down, with no braids, " +
@@ -34,7 +38,7 @@ public static class KontextPrompt
         return modo switch
         {
             HairEditMode.Recolor =>
-                $"Change only the hair color of the person in this photo to {corEn}, evenly from roots to ends, " +
+                $"Change only the hair color of the person in this photo to {corEn}. {distribuicao} " +
                 "keeping the same hairstyle, length and texture. " + keep,
 
             // Diminuir: corta o cabelo no comprimento pedido e REMOVE o que passava dele,
@@ -42,18 +46,18 @@ public static class KontextPrompt
             HairEditMode.Shorten =>
                 $"Cut the hair of the person in this photo shorter, into {corEn} hair with {tex}, {comp}, " +
                 $"ending {local}. Remove all of the longer hair that hung below that length, so the shoulders, " +
-                "clothing and background behind it are visible. " + corFrase + natural + keep,
+                "clothing and background behind it are visible. " + limite + " " + corFrase + natural + keep,
 
             _ =>
                 $"Edit only the hair of the person in this photo. Replace it with {corEn} hair with {tex}, {comp}, " +
-                $"falling naturally over both shoulders and {fim}. The new hair grows naturally from " +
+                $"{limite} The hair falls naturally {fim}. It grows from " +
                 "the person's existing hairline and roots, with realistic individual strands, natural volume and shine. " +
                 corFrase + natural + keep
         };
     }
 
     /// A máscara do comprimento pedido vem PINTADA de verde na foto; o modelo troca o verde por cabelo real.
-    public static string BuildGuiado(string cor, string tipo)
+    public static string BuildGuiado(string cor, string tipo, string? comprimento = null)
     {
         var corEn = Cor(cor, out _);
         var tex = Textura(tipo);
@@ -66,19 +70,21 @@ public static class KontextPrompt
         return
             "The bright green shape painted on this photo shows exactly where the person's new hair must be. " +
             $"Replace the green shape and the person's current hair with real, natural {corEn} hair with {tex}, " +
-            "filling exactly the green area: from the top of the head, down both sides of the face, over both shoulders, " +
+            "filling exactly the green area: from the top of the head and down both sides of the face, " +
             "ending at the lower edge of the green shape. If the green shape reaches the bottom edge of the photo, " +
             "the hair continues to the bottom edge. No green color may remain anywhere in the image. " +
-            $"The hair color is exactly {corEn}. " + natural + keep;
+            $"The hair color is exactly {corEn}. " + (ComprimentosCabelo.Obter(comprimento)?.Instrucao ?? "") + " " + natural + keep;
     }
 
     /// Prompt curto e positivo para o FLUX Fill (preenche só dentro da máscara).
-    public static string BuildFill(string cor, string tipo)
+    public static string BuildFill(string cor, string tipo, string? comprimento = null)
     {
         var corEn = Cor(cor, out _);
         var tex = Textura(tipo);
-        return $"{corEn} hair with {tex}, long natural hair flowing down over the shoulders and chest, " +
-               "one continuous mass of hair covering the whole area, realistic strands and shine. Photograph.";
+        var alvo = ComprimentosCabelo.Obter(comprimento)?.Instrucao
+            ?? "Natural loose hair following the supplied mask.";
+        return $"{corEn} hair with {tex}. {alvo} " +
+               "Realistic strands and shine within the supplied hair mask. Photograph.";
     }
 
     // ───────────────────────── COR ─────────────────────────
@@ -87,6 +93,7 @@ public static class KontextPrompt
     public static string Cor(string? cor, out bool mapeada)
     {
         mapeada = true;
+        if (CatalogoCoresCabelo.Obter(cor) is { } catalogada) return catalogada.Descricao;
         var raw = (cor ?? "").Trim();
         if (raw.Length == 0) { mapeada = false; return "a natural color matching the existing hair"; }
 
@@ -148,23 +155,9 @@ public static class KontextPrompt
         return "straight sleek texture";
     }
 
-    /// Mapa de comprimento do salão (medido a partir da raiz, no corpo da cliente):
-    /// 35/40 = acima do peito, quase no ombro; 45 = peito; 55 = abaixo do peito;
-    /// 65 = umbigo; 85 = cintura.
     private static (string desc, string local) Comprimento(string? c)
     {
-        var m = Regex.Match(c ?? "", @"\d+");
-        int cm = m.Success && int.TryParse(m.Value, out var v) ? v : 60;
-        return cm switch
-        {
-            <= 20 => ("chin-length", "at the chin"),
-            <= 30 => ("shoulder-length", "at the shoulders"),
-            <= 42 => ("almost shoulder-length", "just above the chest, close to the shoulders"),
-            <= 50 => ("chest-length", "at the chest"),
-            <= 60 => ("long", "just below the chest"),
-            <= 75 => ("very long", "at the navel"),
-            <= 90 => ("extra long, waist-length", "at the waist"),
-            _ => ("extra long", "just below the waist")
-        };
+        var alvo = ComprimentosCabelo.Obter(c) ?? ComprimentosCabelo.Obter("60 cm")!;
+        return (alvo.Descricao, alvo.Destino);
     }
 }
