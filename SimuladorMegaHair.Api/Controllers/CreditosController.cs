@@ -90,13 +90,15 @@ public sealed class CreditosController(
 
     [HttpGet("pix/{id:guid}")]
     [EnableRateLimiting("PixConsulta")]
-    public async Task<IActionResult> StatusPix(Guid id, CancellationToken ct)
+    public async Task<IActionResult> StatusPix(Guid id, CancellationToken ct, [FromQuery] bool local = false)
     {
         if (!creditos.Ativo || string.IsNullOrWhiteSpace(Token)) return StatusCode(503);
         var carteira = CreditosSimulacao.Carteira(Request.Headers["X-Simulador-Carteira"].ToString());
         if (carteira is null) return BadRequest();
         var pedido = await creditos.PedidoAsync(id, carteira, criar: false, ct);
         if (pedido?.Pagamento is null) return NotFound();
+        Response.Headers.CacheControl = "no-store";
+        if (local && !pedido.Liberado) return NoContent();
         return await Consultar(pedido, ct);
     }
 

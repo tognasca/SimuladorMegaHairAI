@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -188,11 +188,11 @@ public class ApiClient
         _http.GetFromJsonAsync<OfertaPix>("api/creditos/oferta", ct);
 
     public async Task<EstadoPix?> ConsultarPixAsync(
-        string carteira, Guid pedido, string? email, string? cpf, OfertaPix? oferta, CancellationToken ct)
+        string carteira, Guid pedido, string? email, string? cpf, OfertaPix? oferta, CancellationToken ct, bool local = false)
     {
         var criando = email is not null;
         using var req = CriarRequisicao(criando ? HttpMethod.Post : HttpMethod.Get,
-            criando ? "api/creditos/pix" : $"api/creditos/pix/{pedido}");
+            criando ? "api/creditos/pix" : $"api/creditos/pix/{pedido}" + (local ? "?local=true" : ""));
         req.Headers.Add("X-Simulador-Carteira", carteira);
         if (criando) req.Content = JsonContent.Create(new
         {
@@ -205,6 +205,7 @@ public class ApiClient
             if (nova is not null) throw new OfertaPixAlteradaException(nova with { Ativo = true });
         }
         resposta.EnsureSuccessStatusCode();
+        if (resposta.StatusCode == HttpStatusCode.NoContent) return null;
         return await resposta.Content.ReadFromJsonAsync<EstadoPix>(cancellationToken: ct);
     }
 

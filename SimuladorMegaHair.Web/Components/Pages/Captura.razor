@@ -312,7 +312,10 @@
                 }
                 <label for="mh-pix-codigo">Pix copia e cola</label>
                 <textarea id="mh-pix-codigo" class="form-control" readonly rows="3">@copia</textarea>
-                <button type="button" class="mh-btn mh-btn-primario" disabled="@consultandoPix" @onclick="VerificarPixAsync">Verificar pagamento</button>
+                <mh-pix @key="pedidoPix">
+                    <button type="button" hidden disabled="@consultandoPix" @onclick="ConsultarSaldoPixAsync"></button>
+                    <button type="button" class="mh-btn mh-btn-primario" disabled="@consultandoPix" @onclick="VerificarPixAsync">Já paguei, verificar agora</button>
+                </mh-pix>
             }
             else
             {
@@ -1173,7 +1176,9 @@
         erro = null;
     }
 
-    private async Task ProcessarPixAsync(bool criar)
+    private Task ConsultarSaldoPixAsync() => ProcessarPixAsync(false, local: true);
+
+    private async Task ProcessarPixAsync(bool criar, bool local = false)
     {
         if (consultandoPix || carteiraPix is null) return;
         var cpf = new string(cpfPix.Where(char.IsAsciiDigit).ToArray());
@@ -1193,8 +1198,14 @@
                 await JS.InvokeVoidAsync("megaHairResultado.pedidoPix", pedidoPix.ToString());
             }
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            pix = await Api.ConsultarPixAsync(carteiraPix, pedidoPix, criar ? emailPix.Trim() : null, cpf, ofertaPix, timeout.Token);
-            if (pix?.Status is "approved" or "cancelled" or "rejected" or "refunded")
+            var retorno = await Api.ConsultarPixAsync(carteiraPix, pedidoPix, criar ? emailPix.Trim() : null, cpf, ofertaPix, timeout.Token, local);
+            if (retorno is null)
+            {
+                mensagemPix = "Aguardando confirmação do Pix.";
+                return;
+            }
+            pix = retorno;
+            if (pix?.Status is "approved" or "cancelled" or "rejected" or "refunded" or "charged_back")
             {
                 await JS.InvokeVoidAsync("megaHairResultado.pedidoPix", "");
                 pedidoPix = Guid.Empty;
@@ -1204,7 +1215,7 @@
                     mensagemPix = "O pagamento não foi aprovado. Você pode gerar outro Pix.";
             }
             else
-                mensagemPix = "Aguardando confirmação pelo Mercado Pago.";
+                mensagemPix = "Aguardando confirmação do Pix.";
         }
         catch (ApiClient.OfertaPixAlteradaException ex)
         {
