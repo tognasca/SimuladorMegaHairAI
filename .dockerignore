@@ -9,3 +9,6 @@
 **/wwwroot/temp
 **/wwwroot/masks
 SimuladorMegaHair.App
+uploads-teste
+**/*.log
+**/*.patch

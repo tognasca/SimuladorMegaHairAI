@@ -10,7 +10,7 @@ using SixLabors.ImageSharp.PixelFormats;
 namespace SimuladorMegaHair.Infrastructure.Services;
 
 /// <summary>
-/// Cliente OpenAI gpt-image-1 — mesma família de modelo do ChatGPT.
+/// Cliente OpenAI GPT Image — mesma família de modelo do ChatGPT.
 /// Foto + prompt curto. Sem máscara obrigatória.
 /// </summary>
 public sealed class OpenAiHairClient
@@ -38,7 +38,7 @@ public sealed class OpenAiHairClient
     {
         if (!Configurado)
             throw new InvalidOperationException(
-                "OpenAI não configurada. Defina OpenAI:ApiToken (OpenAI__ApiToken) e Model=gpt-image-1.5.");
+                "OpenAI não configurada. Defina OpenAI:ApiToken (OpenAI__ApiToken) e Model=gpt-image-2.5-sunburst.");
 
         // Preferir retrato quando a foto original é mais alta que larga (evita cortar o corpo).
         var size = string.IsNullOrWhiteSpace(_opts.Size) ? "1024x1024" : _opts.Size;
@@ -55,13 +55,12 @@ public sealed class OpenAiHairClient
             catch { /* mantém size configurado */ }
         }
 
-        await using Stream imageStream = protegerEnquadramento && mascaraPngPath is null
-            && (size is "1024x1536" or "1024x1024" or "1536x1024")
-            ? await PrepararEnquadramentoAsync(imagemPngPath, size, ct)
-            : File.OpenRead(imagemPngPath);
+        // Never extrapolate edge pixels: the original photograph is the reference.
+        await using Stream imageStream = File.OpenRead(imagemPngPath);
+        prompt += " Preserve the original framing, face, clothing and background. Edit only hair. " +
+                  "Never extend or smear border pixels. Do not zoom, move or crop the subject.";
         if (protegerEnquadramento)
-            prompt += " Keep the complete head, crown and hair tips inside the frame. " +
-                      "Preserve the empty space above the crown. Do not zoom in, crop, or move the subject.";
+            prompt += " Keep the complete crown and hair tips inside the original frame.";
         using var form = new MultipartFormDataContent();
 
         form.Add(new StringContent(_opts.Model), "model");
@@ -73,7 +72,10 @@ public sealed class OpenAiHairClient
         {
             if (!string.IsNullOrWhiteSpace(_opts.Quality))
                 form.Add(new StringContent(_opts.Quality), "quality");
-            form.Add(new StringContent("high"), "input_fidelity");
+            // GPT Image 2.x does not accept the legacy fidelity override.
+            if (_opts.Model.Equals("gpt-image-1.5", StringComparison.OrdinalIgnoreCase) ||
+                _opts.Model.StartsWith("gpt-image-1.5-", StringComparison.OrdinalIgnoreCase))
+                form.Add(new StringContent("high"), "input_fidelity");
         }
 
         var imageContent = new StreamContent(imageStream);
@@ -99,7 +101,7 @@ public sealed class OpenAiHairClient
         req.Content = form;
 
         _log.LogInformation("[OPENAI] model={Model} size={Size}", _opts.Model, size);
-        _log.LogInformation("[OPENAI] prompt={Prompt}", prompt);
+        _log.LogInformation("[OPENAI] quality={Quality} mask={Mask}", _opts.Quality, mascaraPngPath is not null);
 
         using var resp = await _http.SendAsync(req, ct);
         var body = await resp.Content.ReadAsStringAsync(ct);
@@ -124,48 +126,6 @@ public sealed class OpenAiHairClient
             return await _http.GetByteArrayAsync(urlEl.GetString()!, ct);
 
         throw new InvalidOperationException("Resposta OpenAI sem b64_json nem url.");
-    }
-
-    private static async Task<Stream> PrepararEnquadramentoAsync(string caminho, string tamanho, CancellationToken ct)
-    {
-        using var foto = await Image.LoadAsync<Rgba32>(caminho, ct);
-        var (proporcaoLargura, proporcaoAltura) = tamanho switch
-        {
-            "1024x1536" => (2, 3),
-            "1536x1024" => (3, 2),
-            _ => (1, 1)
-        };
-
-        // Expande a tela sem cortar nem redimensionar a foto já preparada.
-        var alturaMinima = (int)Math.Ceiling(foto.Height / 0.86);
-        var escala = Math.Max(
-            (foto.Width + proporcaoLargura - 1) / proporcaoLargura,
-            (alturaMinima + proporcaoAltura - 1) / proporcaoAltura);
-        int largura = escala * proporcaoLargura, altura = escala * proporcaoAltura;
-        int margemTopo = (int)Math.Ceiling(altura * 0.10);
-        int margemLateral = (largura - foto.Width) / 2;
-        using var quadro = new Image<Rgba32>(largura, altura);
-        // Estende os pixels das bordas para dar contexto à IA sem inserir uma moldura.
-        for (int y = 0; y < altura; y++)
-        {
-            ct.ThrowIfCancellationRequested();
-            int origemY = Math.Clamp(y - margemTopo, 0, foto.Height - 1);
-            for (int x = 0; x < largura; x++)
-                quadro[x, y] = foto[Math.Clamp(x - margemLateral, 0, foto.Width - 1), origemY];
-        }
-
-        var stream = new MemoryStream();
-        try
-        {
-            await quadro.SaveAsPngAsync(stream, ct);
-            stream.Position = 0;
-            return stream;
-        }
-        catch
-        {
-            stream.Dispose();
-            throw;
-        }
     }
 
     public static string BuildPromptChatGptStyle(

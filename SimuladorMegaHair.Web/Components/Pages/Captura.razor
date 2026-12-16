@@ -9,11 +9,14 @@
 <PageTitle>Sua transformação — Tati Mega Hair</PageTitle>
 
 <div class="mh-app">
+    @if (etapa == Etapa.Foto)
+    {
     <section class="tat-capture-intro">
         <span class="tat-page-eyebrow">TATI MEGA HAIR · EXPERIÊNCIA PERSONALIZADA</span>
         <h1>Seu próximo visual começa <em>aqui</em></h1>
         <p>Escolha sua foto, personalize o cabelo e visualize novas possibilidades com a sua própria imagem.</p>
     </section>
+    }
 
     @if(Online)
     {
@@ -24,8 +27,8 @@
     }
     else
     {
-    <section class="mh-tela" aria-label="Modo Salão">
-        <details open>
+    <section class="mh-tela mh-tela-salao" aria-label="Modo Salão">
+        <details>
             <summary>Espelhar na TV</summary>
             @if (controleTv is null)
             {
@@ -37,6 +40,16 @@
             else
             {
                 <p>TV conectada</p>
+                @if (etapa == Etapa.Resultado)
+                {
+                    <div class="mh-tv-controles" role="group" aria-label="Controle remoto da TV">
+                        <p>Apresentação na TV</p>
+                        @foreach (var opcao in new[] { ("comparar", "Antes e depois"), ("depois", "Só depois"), ("antes", "Só antes"), ("ampliado", "Ampliar") })
+                        {
+                            <button type="button" class="mh-btn @(modoTv == opcao.Item1 ? "mh-btn-primario" : "mh-btn-secundario")" aria-pressed="@(modoTv == opcao.Item1 ? "true" : "false")" @onclick="() => AlterarModoTv(opcao.Item1)">@opcao.Item2</button>
+                        }
+                    </div>
+                }
                 @if (etapa == Etapa.Resultado && resultado is not null && !resultado.PrecoMegaHairProIndisponivel && quantidadeGramas is > 0)
                 {
                     <button type="button" class="mh-btn mh-btn-secundario" @onclick="() => exibirOrcamentoTv = !exibirOrcamentoTv">
@@ -65,8 +78,6 @@
                 <li class="mh-atual">Sua foto</li><li>Comprimento</li><li>Cor</li><li>Textura</li><li>Transformação</li>
             </ol>
 
-            <h1 class="mh-titulo">✨ Sua transformação começa aqui</h1>
-            <p class="mh-subtitulo">Descubra como você ficaria com o mega hair dos seus sonhos.</p>
             @if (!string.IsNullOrWhiteSpace(ClienteNome))
             {
                 <p class="mh-cliente">Simulação para <strong>@ClienteNome</strong></p>
@@ -93,10 +104,14 @@
             }
 
             <div class="mh-acoes-principais">
-                <button type="button" class="mh-btn mh-btn-primario" @onclick="AbrirEspelhoAsync">📸 TIRAR FOTO</button>
-                <label for="mh-arquivo" class="mh-btn mh-btn-secundario" role="button" tabindex="0">🖼️ ESCOLHER DA GALERIA</label>
+                <button type="button" class="mh-btn mh-btn-primario" @onclick="AbrirEspelhoAsync">Tirar selfie</button>
+                <label for="mh-arquivo" class="mh-btn mh-btn-secundario" role="button" tabindex="0">Escolher da galeria</label>
             </div>
-            <p class="mh-nota">Use uma foto de frente, com boa iluminação, enquadrando do topo da cabeça até a cintura.</p>
+            <div class="mh-dicas" aria-label="Dicas para uma boa foto">
+                <div><span aria-hidden="true">☀️</span>Luz natural, sem sombras</div>
+                <div><span aria-hidden="true">🙂</span>De frente, olhando a câmera</div>
+                <div><span aria-hidden="true">💇‍♀️</span>Cabelo solto, da cabeça à cintura</div>
+            </div>
         </section>
     }
 
@@ -239,9 +254,21 @@
                     </select>
                 </div>
                 <div class="mh-metodo">
+                    <span class="mh-metodo-titulo">Volume</span>
+                    <div class="mh-volume" role="group" aria-label="Volume sugerido">
+                        @foreach (var (nome, gramas) in PresetsVolume)
+                        {
+                            <button type="button" aria-pressed="@(quantidadeGramas == gramas ? "true" : "false")"
+                                    @onclick="() => quantidadeGramas = gramas">@nome<small>@gramas g</small></button>
+                        }
+                    </div>
                     <label class="mh-metodo-titulo" for="mh-quantidade">Quantidade de cabelo (g)</label>
-                    <input id="mh-quantidade" class="form-control" type="number" min="1" step="1"
-                           inputmode="numeric" @bind="quantidadeGramas" />
+                    <div class="mh-quantidade">
+                        <button type="button" class="mh-passo-qtd" aria-label="Diminuir 10 gramas" @onclick="() => AjustarGramas(-10)">−</button>
+                        <input id="mh-quantidade" class="form-control" type="number" min="1" step="1"
+                               inputmode="numeric" @bind="quantidadeGramas" />
+                        <button type="button" class="mh-passo-qtd" aria-label="Aumentar 10 gramas" @onclick="() => AjustarGramas(10)">+</button>
+                    </div>
                 </div>
                 <button type="button" class="mh-link" @onclick="AbrirRecuperacaoPix">
                     Já comprei créditos
@@ -399,11 +426,11 @@
             }
             <div class="mh-carregando-miolo">
                 <div class="mh-anel" aria-hidden="true"><span>✦</span></div>
-                <h2 class="mh-titulo mh-titulo-menor">✨ Estamos preparando seu novo visual</h2>
+                <h2 class="mh-titulo mh-titulo-menor">Estamos preparando seu <em>novo visual</em></h2>
                 <p class="mh-fase">@(faseEnvio ? "Enviando sua foto…" : "Gerando sua simulação…")</p>
                 <p class="mh-dica" aria-hidden="true">@MensagensCarregamento[indiceMensagem % MensagensCarregamento.Length]</p>
                 <div class="mh-barra-indeterminada" aria-hidden="true"><span></span></div>
-                <small>Isso costuma levar cerca de 1 minuto. Não feche esta tela.</small>
+                <small>Costuma levar cerca de 1 minuto. Pode relaxar, já voltamos com o resultado.</small>
                 <button type="button" class="mh-link" @onclick="CancelarGeracao">Cancelar</button>
             </div>
         </section>
@@ -413,7 +440,7 @@
     @if (etapa == Etapa.Resultado && resultado is not null)
     {
         <section class="mh-tela mh-tela-resultado">
-            <h2 class="mh-titulo">@(comparadorPronto ? "✨ Seu novo visual está pronto!" : comparadorFalhou ? "Resultado da simulação" : "Carregando seu novo visual…")</h2>
+            <h2 class="mh-titulo">@(comparadorPronto ? "Seu novo visual está pronto!" : comparadorFalhou ? "Resultado da simulação" : "Carregando seu novo visual…")</h2>
 
             <div @key="tentativaComparador" class="mh-comp-wrap" id="mh-comp-wrap"
                  aria-hidden="@(!comparadorPronto ? "true" : "false")"
@@ -478,7 +505,7 @@
                 else
                 {
                 <button type="button" class="mh-btn mh-btn-primario" disabled="@(!comparadorPronto)" @onclick="CompartilharComTatiAsync">Enviar foto e orçamento para @NomeContatoSalao</button>
-                <a class="mh-link" href="@LinkWhatsAppTati()" @onclick="RegistrarCliqueWhatsAppAsync" target="_blank" rel="noopener">Abrir orçamento no WhatsApp</a>
+                <a class="mh-btn mh-btn-secundario mh-wa" href="@LinkWhatsAppTati()" @onclick="RegistrarCliqueWhatsAppAsync" target="_blank" rel="noopener">Agendar avaliação no WhatsApp</a>
                 }
                 @if (!string.IsNullOrEmpty(avisoCompartilhar))
                 {
@@ -603,6 +630,12 @@
     private string? controleTv;
     private string? mensagemTv;
     private bool exibirOrcamentoTv;
+    private string modoTv = "comparar";
+    private async Task AlterarModoTv(string modo)
+    {
+        modoTv = modo;
+        await AtualizarTvAsync();
+    }
     private ResultadoFoto? fotoSincronizada;
     private string? fotoTv;
 
@@ -652,6 +685,12 @@
     private string tipoCabelo = "Liso";
     private string metodo = "Fita Adesiva";
     private int? quantidadeGramas;
+
+    // Atalhos visuais de volume: apenas preenchem o mesmo campo de gramas (sem regra nova).
+    private static readonly (string Nome, int Gramas)[] PresetsVolume = { ("Leve", 100), ("Médio", 150), ("Volumoso", 200) };
+
+    private void AjustarGramas(int delta) =>
+        quantidadeGramas = Math.Clamp((quantidadeGramas ?? 150) + delta, 1, 5000);
     private ApiClient.OpcoesOrcamento? opcoesOrcamento;
     private readonly Dictionary<string, int> extrasSelecionados = new();
     private static readonly ApiClient.OpcaoOrcamento[] OrigensPadrao =
@@ -896,6 +935,7 @@
     {
         if (controleTv is not null) Salao.Encerrar(controleTv);
         controleTv = null;
+        modoTv = "comparar";
         fotoSincronizada = null;
         fotoTv = null;
         exibirOrcamentoTv = false;
@@ -935,9 +975,39 @@
         var orcamento = exibirOrcamentoTv && final is { PrecoMegaHairProIndisponivel: false } && quantidadeGramas is > 0
             ? $"Estimativa do mega hair: R$ {final.ValorEstimado.ToString("N2", PtBr)} · {NotaSobConsulta()}"
             : null;
-        var fase = etapa == Etapa.Gerando ? "gerando" : "pronto";
-        if (!Salao.Mostrar(controle, new(fase, fotoTv ?? final?.FotoOriginalUrl,
-                final?.FotoResultadoUrl, estilo, orcamento)))
+        var fase = etapa switch { Etapa.Foto or Etapa.Revisao => "foto", Etapa.Estilo => "escolhas", Etapa.Gerando => "gerando", Etapa.Resultado => "resultado", Etapa.Orcamento => "orcamento", _ => "privado" };
+        string? escolhas = null;
+        if (etapa == Etapa.Estilo)
+        {
+            SalaoTv.Grupo Grupo(string titulo, IEnumerable<string> itens, string selecionado) =>
+                new(titulo, itens.Select(x => new SalaoTv.Opcao(x, x == selecionado)).ToArray());
+            var grupos = new List<SalaoTv.Grupo>();
+            string titulo;
+            string? referencia = null;
+            if (passoEstilo == 0)
+            {
+                titulo = "Escolha o comprimento";
+                grupos.Add(Grupo("Comprimento", comprimentos, comprimento));
+                referencia = $"/images/comprimentos/{comprimento.Replace(" cm", "")}.webp";
+            }
+            else if (passoEstilo == 1)
+            {
+                titulo = "Escolha a cor";
+                grupos.Add(Grupo("Família de cores", FamiliasCor, familiaCor));
+                grupos.Add(new("Tonalidades", CoresVisiveis.Select(x => new SalaoTv.Opcao(x, x == cor, Fios[x].Base)).ToArray()));
+            }
+            else
+            {
+                titulo = "Personalize seu mega hair";
+                grupos.Add(Grupo("Textura", tipos, tipoCabelo));
+                grupos.Add(Grupo("Método", metodos, metodo));
+                grupos.Add(new("Origem", origensDisponiveis.Select(x => new SalaoTv.Opcao(x.Nome, x.Id == origemCabelo)).ToArray()));
+                grupos.Add(new($"Volume · {quantidadeGramas ?? 0} g", PresetsVolume.Select(x => new SalaoTv.Opcao($"{x.Item1} · {x.Item2} g", quantidadeGramas == x.Item2)).ToArray()));
+            }
+            escolhas = System.Text.Json.JsonSerializer.Serialize(new SalaoTv.EscolhasTv(titulo, referencia, grupos.ToArray()), new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        }
+        if (!Salao.Mostrar(controle, new(fase, fase == "privado" ? null : fotoTv ?? final?.FotoOriginalUrl,
+                final?.FotoResultadoUrl, estilo, orcamento, escolhas, fase == "resultado" ? modoTv : null)))
         {
             DesconectarTv();
             mensagemTv = "A sessão da TV expirou. Use o novo código que aparece na TV.";
@@ -1062,6 +1132,9 @@
         indiceMensagem = 0;
         cancelamentoManual = false;
         etapa = Etapa.Gerando;
+        modoTv = "comparar";
+        if (controleTv is { } controleGeracao)
+            Salao.Mostrar(controleGeracao, new("gerando", null, null, $"{comprimento} · {cor} · {tipoCabelo}", null, null));
         StateHasChanged();
         _ = CiclarMensagensAsync(ct);
 
@@ -1107,6 +1180,11 @@
 
             etapa = Etapa.Resultado;
             IniciarComparador();
+            if (string.IsNullOrWhiteSpace(TokenStore.Token))
+            {
+                try { if(!Online) await JS.InvokeVoidAsync("megaHairResultado.guardarHistorico", resultado.Id.ToString(), resultado.FotoOriginalUrl, resultado.FotoResultadoUrl, $"{resultado.Comprimento} · {resultado.Cor}"); }
+                catch (JSException) { avisoSalvar = "Não foi possível guardar o histórico neste dispositivo."; }
+            }
         }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Gone)
         {

@@ -36,14 +36,15 @@ public sealed class OpenAiMascaraTests : IDisposable
         Assert.Equal(new byte[] { 1, 2, 3 }, bytes);
         Assert.Equal(1, handler.Chamadas);
         Assert.Equal("1", handler.Campos["n"]);
-        Assert.Equal("high", handler.Campos["input_fidelity"]);
+        Assert.Equal("gpt-image-2.5-sunburst", handler.Campos["model"]);
+        Assert.False(handler.Campos.ContainsKey("input_fidelity"));
         Assert.Equal("high", handler.Campos["quality"]);
         Assert.Equal("1024x1536", handler.Campos["size"]);
         Assert.Equal(usarMascara, handler.Campos.ContainsKey("mask"));
     }
 
     [Fact]
-    public async Task FotoVerticalGanhaFolgaNoTopoSemPerderPixelsDaEntrada()
+    public async Task FotoVerticalPreservaTodosOsPixelsSemExpandir()
     {
         using var image = new Image<Rgba32>(90, 160, new Rgba32(80, 40, 20));
         var marca = new Rgba32(250, 20, 40);
@@ -57,14 +58,15 @@ public sealed class OpenAiMascaraTests : IDisposable
             protegerEnquadramento: true);
 
         using var enviada = Image.Load<Rgba32>(handler.Imagem!);
-        Assert.Equal(enviada.Width * 3, enviada.Height * 2);
-        int topo = (int)Math.Ceiling(enviada.Height * 0.10);
-        int centro = (enviada.Width - 90) / 2 + 45;
-        Assert.True(topo > 0);
-        Assert.Equal(marca, enviada[centro, topo]);
-        Assert.Equal(marca, enviada[centro, topo + 159]);
+        Assert.Equal(image.Width, enviada.Width);
+        Assert.Equal(image.Height, enviada.Height);
+        for (int y = 0; y < image.Height; y++)
+            for (int x = 0; x < image.Width; x++)
+                Assert.Equal(image[x, y], enviada[x, y]);
+        Assert.Equal(await File.ReadAllBytesAsync(foto), handler.Imagem!);
         Assert.Equal(1, handler.Chamadas);
-        Assert.Contains("Preserve the empty space above the crown", handler.Campos["prompt"]);
+        Assert.Contains("Keep the complete crown and hair tips inside the original frame.", handler.Campos["prompt"]);
+        Assert.Contains("Never extend or smear border pixels.", handler.Campos["prompt"]);
     }
 
     [Fact]
@@ -98,7 +100,7 @@ public sealed class OpenAiMascaraTests : IDisposable
     }
 
     private static OpenAiHairClient Cliente(HttpClient http) => new(http,
-        Options.Create(new OpenAIOptions { ApiToken = "token-apenas-para-teste", Model = "gpt-image-1", Quality = "high" }),
+        Options.Create(new OpenAIOptions { ApiToken = "token-apenas-para-teste", Model = "gpt-image-2.5-sunburst", Quality = "high" }),
         NullLogger<OpenAiHairClient>.Instance);
 
     private sealed class CapturaRequisicao : HttpMessageHandler

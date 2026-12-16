@@ -1,0 +1,73 @@
+@page "/historico"
+@inject ApiClient Api
+@inject AuthTokenStore TokenStore
+<PageTitle>Histórico de simulações</PageTitle>
+
+<section class="mh-tela">
+    <h1 class="mh-titulo">Histórico de simulações</h1>
+    <p>Consulte as últimas transformações realizadas, sem gerar novas imagens.</p>
+    @if (restrito)
+    {
+        <a class="mh-link" href="/login?retorno=/historico">Entrar como operador</a>
+    }
+    else
+    {
+        <button class="mh-btn mh-btn-secundario" disabled="@ocupado" @onclick="CarregarAsync">Atualizar histórico</button>
+        @if (ocupado) { <p role="status">Carregando...</p> }
+        else if (erro is not null) { <p role="alert">@erro</p> }
+        else if (itens.Count == 0) { <p>Nenhuma simulação encontrada.</p> }
+        else
+        {
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px">
+                @foreach (var s in itens)
+                {
+                    <article class="card" @key="s.Id">
+                        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                            <a href="@s.FotoOriginalUrl" target="_blank" rel="noopener noreferrer"><img src="@s.FotoOriginalUrl" alt="Antes" loading="lazy" style="width:100%;aspect-ratio:2/3;object-fit:contain" />Antes</a>
+                            <a href="@s.FotoResultadoUrl" target="_blank" rel="noopener noreferrer"><img src="@s.FotoResultadoUrl" alt="Depois" loading="lazy" style="width:100%;aspect-ratio:2/3;object-fit:contain" />Depois</a>
+                        </div>
+                        <strong>@s.Comprimento · @s.Cor</strong>
+                        <p>@s.MetodoMegaHair · @s.CriadoEm.ToString("dd/MM/yyyy HH:mm")</p>
+                    </article>
+                }
+            </div>
+        }
+    }
+</section>
+
+@code {
+    private List<SimulacaoResponse> itens = new();
+    private bool ocupado = true;
+    private bool restrito;
+    private string? erro;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await TokenStore.RestaurarAsync();
+        await CarregarAsync();
+        StateHasChanged();
+    }
+
+    private async Task CarregarAsync()
+    {
+        ocupado = true;
+        erro = null;
+        restrito = false;
+        itens.Clear();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            itens = await Api.GetHistoricoAsync(cancellationToken: timeout.Token);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
+        {
+            restrito = true;
+        }
+        catch (Exception)
+        {
+            erro = "Não foi possível carregar o histórico. Tente atualizar.";
+        }
+        finally { ocupado = false; }
+    }
+}
