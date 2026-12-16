@@ -328,14 +328,23 @@ builder.Services.AddRateLimiter(options =>
         limiter.PermitLimit = 30;
         limiter.Window = TimeSpan.FromMinutes(1);
     });
+    options.AddFixedWindowLimiter("Experience", limiter =>
+    {
+        limiter.PermitLimit = 600;
+        limiter.Window = TimeSpan.FromMinutes(1);
+    });
     options.AddFixedWindowLimiter("PixConsulta", limiter =>
     {
         limiter.PermitLimit = 120;
         limiter.Window = TimeSpan.FromMinutes(1);
     });
 });
+builder.Services.AddScoped<ExperienceService>();
 builder.Services.AddScoped<CreditosSimulacao>();
 builder.Services.AddHostedService<PixReconciliacao>();
+builder.Services.AddHostedService<ExperienceWorker>();
+builder.Services.AddHttpClient("ExperienceEventos",c=>c.Timeout=TimeSpan.FromSeconds(8))
+    .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
 builder.Services.AddScoped<PainelPiloto>();
 builder.Services.AddHttpClient("MercadoPago", client =>
 {

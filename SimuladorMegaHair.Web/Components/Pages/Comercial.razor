@@ -1,0 +1,156 @@
+@page "/comercial"
+@rendermode InteractiveServer
+@inject ApiClient Api
+@inject AuthTokenStore TokenStore
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+<PageTitle>Atendimentos online | Tati Mega Hair</PageTitle>
+<div class="mh-app">
+<section class="mh-tela comercial">
+    <h1 class="mh-titulo">Atendimentos online</h1>
+    @if(mensagem!=null) { <p role="status">@mensagem</p> }
+    @if(!pronto)
+    {
+        <a class="mh-link" href="/login?retorno=/comercial">Entrar como operadora</a>
+    }
+    else
+    {
+        <fieldset disabled="@ocupado">
+        <details>
+            <summary>Orçamentos e promoção</summary>
+            <label><input type="checkbox" @bind="regras.EnviarOrcamentoAutomaticamente" /> Enviar orçamento automaticamente à cliente</label>
+            <p>Quando desativado, o preço só aparece no histórico da cliente após o envio manual.</p>
+            <label><input type="checkbox" @bind="regras.Promocao" /> Converter novas compras elegíveis em desconto na contratação</label>
+            <label>Validade do desconto em dias<input type="number" min="1" max="365" @bind="regras.Dias" /></label>
+            <label>Disponibilidade das novas fotos em horas<input type="number" min="1" max="720" @bind="regras.Horas" /></label>
+            <button class="mh-btn mh-btn-primario" @onclick="Salvar">Salvar configurações</button>
+        </details>
+        <details>
+            <summary>Pacotes e preços</summary>
+            @foreach(var p in pacotes)
+            {
+                <article>
+                <label>Nome<input maxlength="60" @bind="p.Nome" /></label>
+                <label>Preço em reais<input type="number" min="1" step=".01" @bind="p.Preco" /></label>
+                <label>Simulações<input type="number" min="1" max="50" @bind="p.Quantidade" /></label>
+                <label><input type="checkbox" @bind="p.Ativo" /> Ativo</label>
+                <label><input type="checkbox" @bind="p.Promocao" /> Participa da promoção</label>
+                <button class="mh-link" @onclick="()=>Pacote(p)">Salvar pacote</button>
+                </article>
+            }
+        </details>
+        <details>
+            <summary>Links de atendimento</summary>
+            @foreach(var origem in new[]{"instagram","whatsapp"})
+            {
+                <p><button class="mh-link" @onclick="()=>Copiar(origem)">Copiar link para @origem</button></p>
+            }
+            <label>Campanha<input maxlength="80" @bind="campanha" /></label>
+            <label>Validade em dias<input type="number" min="1" @bind="dias" /></label>
+            <label>Máximo de entradas<input type="number" min="1" @bind="limite" /></label>
+            <button class="mh-btn mh-btn-primario" @onclick="CriarLink">Criar link</button>
+            @foreach(var l in links.Where(x=>!x.Revogado))
+            {
+                <article>@l.Origem · @l.Usos de @l.Limite · até @l.Expira.ToString("dd/MM/yyyy")
+                    <button class="mh-link" @onclick="()=>Copiar(l.Token)">Copiar</button>
+                    <a href="@Compartilhar(l.Token)" target="_blank" rel="noopener">WhatsApp</a>
+                    <button class="mh-link" @onclick="()=>Revogar(l)">Revogar</button>
+                </article>
+            }
+        </details>
+        <h2>Últimos @itens.Length pedidos</h2>
+        <p>@itens.Count(x=>x.Contratado!=null) contratações · @Reais(itens.Where(x=>x.Contratado!=null).Sum(x=>(x.Valor??0)-(x.Desconto??0))) em serviços · @Reais(itens.Sum(x=>x.Desconto??0)) em descontos</p>
+        <label>Buscar por nome, WhatsApp ou origem<input type="search" @bind="busca" @bind:event="oninput" /></label>
+        <button class="mh-link" @onclick="Atualizar">Atualizar pedidos</button>
+        @foreach(var item in itens.Where(x=>$"{x.Nome} {x.Whatsapp} {x.Origem}".Contains(busca,StringComparison.OrdinalIgnoreCase)))
+        {
+            <article @key="item.Id">
+                <strong>@item.Nome · @item.Origem</strong>
+                <p>@item.Solicitado.AddHours(-3).ToString("dd/MM HH:mm") · @(item.Manual ? "Manual" : "Automático") · @(item.Agenda ? "Agendamento solicitado" : "Orçamento")</p>
+                <a href="@($"https://wa.me/{item.Whatsapp}")" target="_blank" rel="noopener">@item.Whatsapp</a>
+                <button class="mh-link" @onclick="()=>Foto(item)">Ver fotos autorizadas</button>
+                @if(visual?.Id==item.Simulacao)
+                {
+                    <p>@visual.Comprimento · @visual.Cor · @visual.TipoCabelo · @visual.MetodoMegaHair</p>
+                    <img src="@visual.FotoOriginalUrl" alt="Original" />
+                    <img src="@visual.FotoResultadoUrl" alt="Simulação" />
+                }
+                @if(item.Enviado==null)
+                {
+                    <label>Orçamento em reais<input type="number" step=".01" min=".01" @bind="precos[item.Id]" /></label>
+                    <button class="mh-btn mh-btn-primario" @onclick="()=>Enviar(item)">Enviar orçamento ao histórico da cliente</button>
+                }
+                else
+                {
+                    <p>Enviado · @Reais(item.Valor??0)</p>
+                    @if(item.Contratado==null)
+                    {
+                        <details><summary>Registrar contratação</summary>
+                        @if(item.Beneficio>0)
+                        {
+                            <p>Crédito de @Reais(item.Beneficio) até @item.Validade?.ToString("dd/MM/yyyy"). Verifique se já foi abatido.</p>
+                            <button class="mh-link" @onclick="()=>Contratar(item,true)">Confirmar com desconto · @Reais(Math.Max(0,(item.Valor??0)-item.Beneficio))</button>
+                        }
+                        <button class="mh-link" @onclick="()=>Contratar(item,false)">Confirmar sem novo desconto</button>
+                        </details>
+                    }
+                    else { <p>Contratado · desconto de @Reais(item.Desconto??0)</p> }
+                }
+            </article>
+        }
+        </fieldset>
+    }
+</section>
+</div>
+@code{
+    private bool pronto,ocupado;
+    private string? mensagem;
+    private string busca="",campanha="";
+    private int dias=7,limite=1;
+    private Atendimento[] itens=[];
+    private Convite[] links=[];
+    private PacoteExperience[] pacotes=[];
+    private RegrasExperience regras=new();
+    private SimulacaoResponse? visual;
+    private Dictionary<Guid,decimal?> precos=new();
+    private static string Reais(decimal n)=>n.ToString("C2",System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+    private string Url(string token)=>Nav.BaseUri+"experience/"+token;
+    private string Compartilhar(string token)=>"https://wa.me/?text="+Uri.EscapeDataString("Experimente seu novo visual com a Tati! "+Url(token));
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(!firstRender) return;
+        await TokenStore.RestaurarAsync();
+        await Atualizar();
+        StateHasChanged();
+    }
+    private async Task Executar(Func<Task> acao)
+    {
+        if(ocupado) return;
+        ocupado=true; mensagem=null;
+        try { await acao(); }
+        catch(Exception) { mensagem="Confira sua permissão, os valores e a validade do pedido. Atualize antes de tentar novamente."; }
+        finally { ocupado=false; }
+    }
+    private async Task Carregar()
+    {
+        itens=await Api.Experience<Atendimento[]>("atendimentos");
+        precos=itens.ToDictionary(x=>x.Id,x=>x.Valor);
+        regras=await Api.Experience<RegrasExperience>("regras");
+        links=await Api.Experience<Convite[]>("links");
+        pacotes=await Api.Experience<PacoteExperience[]>("pacotes");
+        pronto=true;
+    }
+    private Task Atualizar()=>Executar(Carregar);
+    private Task Acao(string rota,object? dados,HttpMethod? metodo=null)=>Executar(async ()=>{
+        await Api.Experience<bool>(rota,dados:dados,metodo:metodo);
+        await Carregar(); mensagem="Alteração registrada.";
+    });
+    private Task Salvar()=>Acao("regras",regras,HttpMethod.Put);
+    private Task Pacote(PacoteExperience p)=>Acao("pacotes",p,HttpMethod.Put);
+    private Task CriarLink()=>Acao("links",new LinkExperience(campanha,dias,limite));
+    private Task Revogar(Convite l)=>Acao($"links/{l.Token}",null,HttpMethod.Delete);
+    private Task Copiar(string token)=>Executar(async ()=>{await JS.InvokeVoidAsync("navigator.clipboard.writeText",Url(token)); mensagem="Link copiado.";});
+    private Task Foto(Atendimento item)=>Executar(async ()=>{visual=await Api.Visual(item.Simulacao);});
+    private Task Enviar(Atendimento item)=>Acao($"enviar/{item.Id}",new Decisao(precos[item.Id],false));
+    private Task Contratar(Atendimento item,bool desconto)=>Acao($"contratar/{item.Id}",new Decisao(item.Valor,desconto));
+}

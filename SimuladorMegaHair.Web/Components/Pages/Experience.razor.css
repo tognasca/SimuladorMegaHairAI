@@ -1,0 +1,5 @@
+.experience{display:grid;gap:1rem;width:min(100%,42rem);margin:auto;padding:clamp(1rem,4vw,2.5rem);color:#4b3028;background:#fffaf4;border-radius:1.5rem}
+article,details{display:grid;gap:.65rem;padding:1rem;border:1px solid #dcc4ac;border-radius:1rem;background:white}
+.fotos{display:grid;grid-template-columns:1fr 1fr;gap:.45rem}
+img{width:100%;border-radius:.7rem}
+label{display:block} input{margin-top:.5rem}summary,a,button{cursor:pointer;color:#843b29}article{overflow-wrap:anywhere}

@@ -13,7 +13,7 @@ namespace SimuladorMegaHair.Api.Controllers;
 [AllowAnonymous]
 [Route("api/creditos")]
 public sealed class CreditosController(
-    CreditosSimulacao creditos, IHttpClientFactory clientes, IConfiguration config, PainelPiloto painel) : ControllerBase
+    CreditosSimulacao creditos, IHttpClientFactory clientes, IConfiguration config, PainelPiloto painel, ExperienceService experience) : ControllerBase
 {
     [HttpGet("oferta")]
     public async Task<IActionResult> Oferta(CancellationToken ct)
@@ -43,7 +43,7 @@ public sealed class CreditosController(
     public sealed record DadosPix(
         Guid PedidoId, decimal PrecoConfirmado, int QuantidadeConfirmada,
         [EmailAddress, Required, MaxLength(254)] string Email,
-        [RegularExpression("^[0-9]{11}$"), Required] string Cpf);
+        [RegularExpression("^[0-9]{11}$"), Required] string Cpf, int? Pacote = null);
 
     [HttpPost("pix")]
     [EnableRateLimiting("PixEscrita")]
@@ -55,11 +55,13 @@ public sealed class CreditosController(
         if (carteira is null || dados.PedidoId == Guid.Empty) return BadRequest();
         var pedido = await creditos.PedidoAsync(dados.PedidoId, carteira, criar: false, ct);
         var oferta = await painel.LerAsync(ct);
-        var preco = pedido?.Valor ?? oferta.Preco;
-        var quantidade = pedido?.Creditos ?? oferta.Quantidade;
+        var pacote = dados.Pacote.HasValue ? (await experience.Pacotes(ct)).SingleOrDefault(p=>p.Codigo==dados.Pacote && p.Ativo) : null;
+        if(pedido is null && dados.Pacote.HasValue && pacote is null) return Conflict();
+        var preco = pedido?.Valor ?? pacote?.Preco ?? oferta.Preco;
+        var quantidade = pedido?.Creditos ?? pacote?.Quantidade ?? oferta.Quantidade;
         if (preco != dados.PrecoConfirmado || quantidade != dados.QuantidadeConfirmada)
             return Conflict(new { preco, quantidade });
-        pedido ??= await creditos.PedidoAsync(dados.PedidoId, carteira, criar: true, ct);
+        pedido ??= await creditos.PedidoAsync(dados.PedidoId, carteira, criar: true, ct, dados.Pacote);
         if (pedido is null) return NotFound();
         if (pedido.Valor != dados.PrecoConfirmado || pedido.Creditos != dados.QuantidadeConfirmada)
             return Conflict(new { preco = pedido.Valor, quantidade = pedido.Creditos });
@@ -83,9 +85,27 @@ public sealed class CreditosController(
         if (json is null || !json.RootElement.TryGetProperty("id", out var id) || !id.TryGetInt64(out var pagamento))
             return StatusCode(502);
         var vinculado = pedido with { Pagamento = pagamento };
-        if (!PixReconciliacao.Confere(vinculado, json.RootElement)) return StatusCode(502);
+        if (!PixReconciliacao.Confere(vinculado, json.RootElement,config["MercadoPago:CollectorId"])) return StatusCode(502);
         await creditos.RegistrarPagamentoAsync(pedido.Id, pagamento, ct);
         return await Responder(vinculado, json.RootElement, ct);
+    }
+
+    [HttpPost("webhook")]
+    public async Task<IActionResult> Webhook(CancellationToken ct)
+    {
+        var id=Request.Query["data.id"].ToString();
+        if(!NotificacaoPix.Valida(config["MercadoPago:WebhookSecret"],Request.Headers["x-signature"].ToString(),
+            Request.Headers["x-request-id"].ToString(),id,DateTimeOffset.UtcNow.ToUnixTimeSeconds())) return Unauthorized();
+        if(string.IsNullOrWhiteSpace(Token) || string.IsNullOrWhiteSpace(config["MercadoPago:CollectorId"])) return StatusCode(503);
+        var pedido=await creditos.PorPagamento(long.Parse(id),ct);
+        if(pedido is null) return Ok();
+        using var req=new HttpRequestMessage(HttpMethod.Get,$"v1/payments/{id}");
+        using var resp=await EnviarAsync(req,ct);
+        if(resp is null || !resp.IsSuccessStatusCode) return StatusCode(502);
+        using var json=await resp.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken:ct);
+        if(json is null || !PixReconciliacao.Confere(pedido,json.RootElement,config["MercadoPago:CollectorId"])) return StatusCode(502);
+        await creditos.Atualizar(pedido,json.RootElement,ct);
+        return Ok();
     }
 
     [HttpGet("pix/{id:guid}")]
@@ -105,6 +125,7 @@ public sealed class CreditosController(
     private async Task<IActionResult> Consultar(CreditosSimulacao.PedidoPix pedido, CancellationToken ct)
     {
         if (pedido.Liberado) return Ok(new { status = "approved", preco = pedido.Valor, quantidade = pedido.Creditos });
+        if (!await creditos.AutorizarConsulta(pedido.Id,ct)) return NoContent();
         using var req = new HttpRequestMessage(HttpMethod.Get, $"v1/payments/{pedido.Pagamento}");
         using var resposta = await EnviarAsync(req, ct);
         if (resposta is null || !resposta.IsSuccessStatusCode) return StatusCode(502);
@@ -114,11 +135,10 @@ public sealed class CreditosController(
 
     private async Task<IActionResult> Responder(CreditosSimulacao.PedidoPix pedido, JsonElement pagamento, CancellationToken ct)
     {
-        if (!PixReconciliacao.Confere(pedido, pagamento)) return StatusCode(502);
+        if (!PixReconciliacao.Confere(pedido, pagamento,config["MercadoPago:CollectorId"])) return StatusCode(502);
 
         var status = Texto(pagamento, "status");
-        if (status == "approved")
-            await creditos.LiberarAsync(pedido.Id, pedido.Pagamento!.Value, ct);
+        await creditos.Atualizar(pedido,pagamento,ct);
 
         string? copiaECola = null;
         string? qr = null;

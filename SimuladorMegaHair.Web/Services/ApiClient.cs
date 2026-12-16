@@ -13,7 +13,7 @@ namespace SimuladorMegaHair.Web.Services;
 /// no momento do envio. Isso evita manter AuthTokenStore scoped dentro de um
 /// DelegatingHandler reutilizado pelo IHttpClientFactory entre circuitos.
 /// </summary>
-public class ApiClient
+public partial class ApiClient
 {
     private readonly HttpClient _http;
     private readonly AuthTokenStore _tokenStore;
@@ -180,7 +180,7 @@ public class ApiClient
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException) { }
     }
 
-    public sealed record OfertaPix(bool Ativo, decimal Preco, int Quantidade);
+    public sealed record OfertaPix(bool Ativo, decimal Preco, int Quantidade, int? Pacote=null);
     public sealed record CarteiraPixRecuperada(int Saldo, Guid? Pedido);
     public sealed record EstadoPix(string? Status, string? CopiaECola, string? Qr, decimal? Preco, int? Quantidade);
 
@@ -196,7 +196,7 @@ public class ApiClient
         req.Headers.Add("X-Simulador-Carteira", carteira);
         if (criando) req.Content = JsonContent.Create(new
         {
-            pedidoId = pedido, email, cpf, precoConfirmado = oferta?.Preco, quantidadeConfirmada = oferta?.Quantidade
+            pedidoId = pedido, email, cpf, precoConfirmado = oferta?.Preco, quantidadeConfirmada = oferta?.Quantidade, pacote = oferta?.Pacote
         });
         using var resposta = await _http.SendAsync(req, ct);
         if (resposta.StatusCode == HttpStatusCode.Conflict)
@@ -226,9 +226,10 @@ public class ApiClient
 
     public async Task<SimulacaoResponse?> CriarSimulacaoAsync(
         CriarSimulacaoRequest request,
-        CancellationToken cancellationToken = default, string? carteira = null)
+        CancellationToken cancellationToken = default, string? carteira = null, bool online=false)
     {
         using var mensagem = CriarRequisicao(HttpMethod.Post, "api/simulacoes");
+        if(online) { mensagem.Headers.Authorization=null; mensagem.Headers.Add("X-Experience","online"); }
         mensagem.Content = JsonContent.Create(request);
         if (!string.IsNullOrEmpty(carteira)) mensagem.Headers.Add("X-Simulador-Carteira", carteira);
         using var response = await _http.SendAsync(mensagem, cancellationToken);

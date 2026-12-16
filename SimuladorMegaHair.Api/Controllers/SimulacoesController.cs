@@ -26,6 +26,7 @@ namespace SimuladorMegaHair.Api.Controllers;
 
 public class SimulacoesController : ControllerBase
 {
+    private ExperienceService Experience => HttpContext.RequestServices.GetRequiredService<ExperienceService>();
     private readonly AppDbContext _dbContext;
     private readonly IImageSimulationService _imageService;
     private readonly IOrcamentoService _orcamentoService;
@@ -143,7 +144,8 @@ public class SimulacoesController : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> ConsultarPreviaOrcamento(
         [FromBody] PedidoPrevia pedido, [FromServices] OrcamentoLocal pricing, CancellationToken ct) =>
-        Ok(await pricing.ConsultarPreviaAsync(pedido.Metodo, pedido.QuantidadeGramas, pedido.Origem, pedido.Extras, ct));
+        !(await Experience.Regras(ct)).EnviarOrcamentoAutomaticamente && User.Identity?.IsAuthenticated != true
+            ? Ok(new OrcamentoLocal.Previa(false, null)) : Ok(await pricing.ConsultarPreviaAsync(pedido.Metodo, pedido.QuantidadeGramas, pedido.Origem, pedido.Extras, ct));
 
     [HttpGet("metodos-megahairpro")]
     [AllowAnonymous]
@@ -204,6 +206,11 @@ public class SimulacoesController : ControllerBase
         if (bloqueio is null)
             return Conflict(new { erro = "Este visual já está sendo gerado. Aguarde e tente novamente." });
 
+        var chavePublica = CreditosSimulacao.Carteira(Request.Headers["X-Simulador-Carteira"].ToString());
+        if(Request.Headers["X-Experience"]=="online" && !await Experience.Sessao(chavePublica,ct))
+            return Unauthorized();
+        if (!equipe && request.PreviaConfirmada && !(await Experience.Regras(ct)).EnviarOrcamentoAutomaticamente)
+            return Conflict(new { erro = "Revise as opções antes de gerar." });
         var precoAtual = await pricing.ConsultarAsync(
             request.MetodoMegaHair, request.QuantidadeGramas, request.OrigemCabelo, request.ExtrasOrcamento, ct);
         if (request.PreviaConfirmada && request.PrecoConfirmado != precoAtual)
@@ -228,12 +235,17 @@ public class SimulacoesController : ControllerBase
                 .FirstOrDefaultAsync(ct);
         }
         
+        if (existente is not null && await _dbContext.Database.SqlQuery<int>($"""
+            SELECT 1 AS "Value" FROM experience_resultado WHERE simulacao={existente.Id}
+            AND (excluido OR expira<=now() OR carteira IS DISTINCT FROM {chavePublica})
+            """).AnyAsync(ct)) return NotFound();
         if (existente is not null && ExisteImagemResultado(existente.FotoResultadoPath))
         {
             var responseCache = MontarResponse(existente, baseUrl, signer, veioDoCache: true);
             responseCache.PrecoMegaHairProIndisponivel = request.QuantidadeGramas.HasValue && !precoAtual.HasValue;
             responseCache.ValorEstimado = precoAtual
                 ?? _orcamentoService.Calcular(request.Comprimento, request.MetodoMegaHair);
+            if (!equipe) await Experience.Publicar(responseCache, chavePublica, precoAtual, ct);
             return Ok(responseCache);
         }
         var reservaId = Guid.NewGuid();
@@ -386,24 +398,18 @@ public class SimulacoesController : ControllerBase
                 TempoProcessamentoMs = resultado.TempoProcessamentoMs
             };
 
-            _dbContext.Simulacoes.Add(simulacao);
-            if (carteira is null)
-            {
-                await _dbContext.SaveChangesAsync(ct);
-            }
-            else
-            {
-                await using var transacao = await _dbContext.Database.BeginTransactionAsync(ct);
-                await creditos.ConfirmarAsync(reservaId, ct);
-                await _dbContext.SaveChangesAsync(ct);
-                await transacao.CommitAsync(ct);
-            }
-            entregue = true;
-
             var response = MontarResponse(simulacao, baseUrl, signer, veioDoCache: false);
             response.Aviso = resultado.Aviso;
             response.PrecoMegaHairProIndisponivel = request.QuantidadeGramas.HasValue && !precoAtual.HasValue;
-
+            await using (var transacao = await _dbContext.Database.BeginTransactionAsync(ct))
+            {
+                _dbContext.Simulacoes.Add(simulacao);
+                if (carteira is not null) await creditos.ConfirmarAsync(reservaId, ct);
+                await _dbContext.SaveChangesAsync(ct);
+                if (!equipe) await Experience.Publicar(response, chavePublica, precoAtual, ct);
+                await transacao.CommitAsync(ct);
+            }
+            entregue = true;
             return Ok(response);
         }
         finally
@@ -430,6 +436,7 @@ public class SimulacoesController : ControllerBase
         var agora = DateTimeOffset.UtcNow;
         var simulacao = await _dbContext.Simulacoes.FindAsync(new object[] { id }, ct);
         if (simulacao is null ||
+            await _dbContext.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM experience_resultado WHERE simulacao={id} AND (excluido OR expira<=now())").AnyAsync(ct) ||
             simulacao.CriadoEm < agora.UtcDateTime.AddHours(-26) ||
             !CaminhosSeguros.TryNormalizar(simulacao.FotoResultadoPath, out var pasta, out var arquivo) ||
             pasta != CaminhosSeguros.PastaResultados ||
@@ -452,7 +459,8 @@ public class SimulacoesController : ControllerBase
         CancellationToken ct = default)
     {
         var baseUrl = $"{Request.Scheme}://{Request.Host}";
-        var query = _dbContext.Simulacoes.AsQueryable();
+        var privados = _dbContext.Database.SqlQueryRaw<Guid>("SELECT simulacao AS \"Value\" FROM experience_resultado");
+        var query = _dbContext.Simulacoes.Where(s=>!privados.Contains(s.Id));
 
         if (!string.IsNullOrWhiteSpace(fotoOriginalPath))
             query = query.Where(s => s.FotoOriginalPath == fotoOriginalPath);
@@ -497,7 +505,7 @@ public class SimulacoesController : ControllerBase
         }
 
         var simulacao = await _dbContext.Simulacoes.FindAsync(new object[] { id }, ct);
-        if (simulacao == null)
+        if (simulacao == null || await _dbContext.Database.SqlQuery<int>($"SELECT 1 AS \"Value\" FROM experience_resultado WHERE simulacao={id}").AnyAsync(ct))
         {
             return NotFound("Simulação não encontrada.");
         }

@@ -1,3 +1,5 @@
+using Microsoft.EntityFrameworkCore;
+using SimuladorMegaHair.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SimuladorMegaHair.Api.Seguranca;
@@ -26,7 +28,7 @@ public class MediaController : ControllerBase
     }
 
     [HttpGet("{pasta}/{arquivo}")]
-    public IActionResult Obter(string pasta, string arquivo, [FromQuery] long exp, [FromQuery] string? sig)
+    public async Task<IActionResult> Obter([FromServices] AppDbContext db,string pasta, string arquivo, [FromQuery] long exp, [FromQuery] string? sig)
     {
         if (!CaminhosSeguros.TryNormalizar($"{pasta}/{arquivo}", out var p, out var a))
             return NotFound();
@@ -34,6 +36,13 @@ public class MediaController : ControllerBase
         if (!_signer.Validar(p, a, exp, sig))
             return StatusCode(StatusCodes.Status403Forbidden);
 
+        var nome=CaminhosSeguros.Canonico(p,a);
+        var bloqueado=await db.Database.SqlQuery<int>($"""
+            SELECT 1 AS "Value" FROM "Simulacoes" s LEFT JOIN experience_resultado r ON r.simulacao=s."Id"
+            WHERE s."FotoOriginalPath"={nome} OR s."FotoResultadoPath"={nome}
+            HAVING bool_and(r.simulacao IS NOT NULL AND (r.excluido OR r.expira<=now()))
+            """).AnyAsync(HttpContext.RequestAborted);
+        if(bloqueado) return NotFound();
         var abs = Path.Combine(_env.ContentRootPath, "wwwroot", p, a);
         if (!System.IO.File.Exists(abs))
             return NotFound();

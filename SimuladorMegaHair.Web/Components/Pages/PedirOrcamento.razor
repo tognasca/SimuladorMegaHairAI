@@ -1,0 +1,45 @@
+@inject ApiClient Api
+@if(protocolo is null)
+{
+    <details class="mh-nota">
+        <summary>Enviar meu resultado para a Tati e solicitar orçamento</summary>
+        <p>@Resultado.Comprimento · @Resultado.Cor · @Resultado.TipoCabelo · @Resultado.MetodoMegaHair</p>
+        <div style="display:flex;gap:2%">
+            <img width="49%" src="@Resultado.FotoOriginalUrl" alt="Foto original" />
+            <img width="49%" src="@Resultado.FotoResultadoUrl" alt="Resultado escolhido" />
+        </div>
+        <p>As duas imagens ficarão disponíveis para atendimento até o fim do prazo do seu histórico.</p>
+        <label><input type="checkbox" @bind="autorizado" /> Autorizo compartilhar as fotos, o estilo, meu nome e WhatsApp com a Tati para este atendimento.</label>
+        <button class="mh-btn mh-btn-primario" disabled="@(!autorizado || ocupado)" @onclick="Pedir">Confirmar e solicitar orçamento</button>
+    </details>
+}
+else
+{
+    <p>Protocolo @protocolo</p>
+    <a href="/experience">Acompanhar orçamento e agendamento</a>
+}
+<p role="status">@mensagem</p>
+@code {
+    [Parameter,EditorRequired] public SimulacaoResponse Resultado {get;set;}=default!;
+    [Parameter,EditorRequired] public string Carteira {get;set;}="";
+    [Parameter] public EventCallback AoEnviar {get;set;}
+    private bool autorizado,ocupado;
+    private Guid? protocolo;
+    private string? mensagem;
+    private async Task Pedir()
+    {
+        if(ocupado || !autorizado) return;
+        ocupado=true;
+        try
+        {
+            protocolo=await Api.Experience<Guid>($"pedido/{Resultado.Id}",Carteira,new Compartilhar(true));
+            var itens=await Api.Experience<VisualExperience[]>("historico",Carteira);
+            var item=itens.SingleOrDefault(h=>h.Protocolo==protocolo);
+            mensagem=item?.Valor is decimal total ? "Orçamento "+total.ToString("C2",System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))
+                : "Recebemos seu pedido. A Tati vai enviar seu orçamento.";
+            await AoEnviar.InvokeAsync();
+        }
+        catch(Exception) { mensagem="Confira seu pedido no histórico. Se necessário, tente novamente."; }
+        finally { ocupado=false; }
+    }
+}

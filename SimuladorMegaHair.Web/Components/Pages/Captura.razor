@@ -15,6 +15,15 @@
         <p>Escolha sua foto, personalize o cabelo e visualize novas possibilidades com a sua própria imagem.</p>
     </section>
 
+    @if(Online)
+    {
+        <section class="mh-tela">
+            <a href="/experience">Meu saldo e histórico</a>
+            <p>Salve suas imagens em até @regrasOnline.Horas horas. Uma nova simulação paga consome um crédito.</p>
+        </section>
+    }
+    else
+    {
     <section class="mh-tela" aria-label="Modo Salão">
         <details open>
             <summary>Espelhar na TV</summary>
@@ -43,6 +52,7 @@
         </details>
     </section>
 
+    }
     @* O seletor de arquivo fica SEMPRE no DOM: o <label for> abre a galeria direto
        (gesto nativo do toque), e o JS processa a foto assim que ela é escolhida. *@
     <input id="mh-arquivo" class="mh-oculto-visual" type="file" accept="image/*" tabindex="-1" aria-hidden="true" />
@@ -298,6 +308,21 @@
     {
         <section class="mh-tela mh-tela-estilo" aria-labelledby="mh-pix-titulo">
             <h2 id="mh-pix-titulo" class="mh-titulo mh-titulo-menor">Comprar novas simulações</h2>
+            @if(Online && pedidoPix==Guid.Empty && pix?.Status!="approved")
+            {
+                @foreach(var pacote in pacotesOnline)
+                {
+                    <label style="display:block;padding:.7rem">
+                        <input type="radio" name="pacote" disabled="@consultandoPix" checked="@(oferta.Pacote==pacote.Codigo)"
+                            @onchange="()=>ofertaPix=new ApiClient.OfertaPix(true,pacote.Preco,pacote.Quantidade,pacote.Codigo)" />
+                        @pacote.Nome · @pacote.Quantidade simulações · R$ @pacote.Preco.ToString("N2",PtBr)
+                        @if(regrasOnline.Promocao && pacote.Promocao)
+                        {
+                            <small>Desconto do valor pago na contratação por @regrasOnline.Dias dias. Um por serviço até o valor do serviço.</small>
+                        }
+                    </label>
+                }
+            }
             <p>@(pix?.Quantidade ?? oferta.Quantidade) gerações por R$ @((pix?.Preco ?? oferta.Preco).ToString("N2", PtBr)), via Pix.</p>
             @if (pix?.Status == "approved")
             {
@@ -425,7 +450,11 @@
 
             <div class="mh-resultado-meta">
                 <span>@metodo · @comprimento · @cor · @tipoCabelo</span>
-                @if (resultado.PrecoMegaHairProIndisponivel || quantidadeGramas is null)
+                @if(resultado.OrcamentoManual)
+                {
+                    <strong>Orçamento com a Tati</strong>
+                }
+                else if (resultado.PrecoMegaHairProIndisponivel || quantidadeGramas is null)
                 {
                     <strong>Preço indisponível no momento</strong>
                 }
@@ -442,8 +471,15 @@
             }
 
             <div class="mh-acoes-principais">
+                @if(Online && carteiraPix!=null)
+                {
+                    <PedirOrcamento @key="resultado.Id" Resultado="resultado" Carteira="@carteiraPix" />
+                }
+                else
+                {
                 <button type="button" class="mh-btn mh-btn-primario" disabled="@(!comparadorPronto)" @onclick="CompartilharComTatiAsync">Enviar foto e orçamento para @NomeContatoSalao</button>
                 <a class="mh-link" href="@LinkWhatsAppTati()" @onclick="RegistrarCliqueWhatsAppAsync" target="_blank" rel="noopener">Abrir orçamento no WhatsApp</a>
+                }
                 @if (!string.IsNullOrEmpty(avisoCompartilhar))
                 {
                     <p class="mh-nota" role="status">@avisoCompartilhar</p>
@@ -556,6 +592,9 @@
     private string cpfPix = "";
     private string? mensagemPix;
     private bool consultandoPix;
+    [SupplyParameterFromQuery(Name="online")] public bool Online { get; set; }
+    private RegrasExperience regrasOnline=new();
+    private PacoteExperience[] pacotesOnline=[];
     private bool forcarNovaPix;
     private bool previaPixConfirmada;
     private decimal? precoPixConfirmado;
@@ -689,6 +728,7 @@
     // ── Ciclo de vida ────────────────────────────────────────────────────────
     protected override async Task OnInitializedAsync()
     {
+        if(Online) regrasOnline=await Api.Experience<RegrasExperience>("regras");
         if (!string.IsNullOrWhiteSpace(ComprimentoSugerido) && comprimentos.Contains(ComprimentoSugerido)) comprimento = ComprimentoSugerido;
         if (CatalogoCoresCabelo.Obter(CorSugerida) is { } sugerida) cor = sugerida.Nome;
         if (!string.IsNullOrWhiteSpace(TipoSugerido) && tipos.Contains(TipoSugerido)) tipoCabelo = TipoSugerido;
@@ -1060,7 +1100,7 @@
                 try { carteiraPix = await JS.InvokeAsync<string>("megaHairResultado.carteiraPix"); }
                 catch (JSException) { }
             }
-            resultado = await Api.CriarSimulacaoAsync(request, ct, carteiraPix);
+            resultado = await Api.CriarSimulacaoAsync(request, ct, carteiraPix, Online);
 
             if (resultado is null || string.IsNullOrWhiteSpace(resultado.FotoResultadoUrl))
                 throw new InvalidOperationException("A simulação não retornou imagem.");
@@ -1155,6 +1195,13 @@
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
             ofertaPix = await Api.ObterOfertaPixAsync(timeout.Token);
             if (ofertaPix is not { Ativo: true }) return;
+            if(Online)
+            {
+                pacotesOnline=await Api.Experience<PacoteExperience[]>("pacotes",carteiraPix);
+                if(pacotesOnline.Length==0) { erro="Pacotes indisponíveis."; return; }
+                var p=pacotesOnline[0];
+                ofertaPix=new(true,p.Preco,p.Quantidade,p.Codigo);
+            }
             var salvo = await JS.InvokeAsync<string?>("megaHairResultado.pedidoPix");
             Guid.TryParse(salvo, out pedidoPix);
             pix = null;

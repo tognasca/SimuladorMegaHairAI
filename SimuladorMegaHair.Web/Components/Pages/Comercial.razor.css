@@ -1,0 +1,6 @@
+.comercial{max-width:48rem;margin:auto;color:#442b22;background:#fffaf5;padding:1.25rem}
+fieldset{min-width:0;border:0;padding:0}
+article,details{background:white;border:1px solid #dec6af;border-radius:1rem;padding:1rem;margin:1rem 0;overflow-wrap:anywhere}
+label,button{display:block;margin:.7rem 0}
+input:not([type=checkbox]){display:block;max-width:100%;border:1px solid #b4937b;border-radius:.6rem;padding:.55rem}
+summary,a{cursor:pointer;font-weight:600;color:#803b28} img{width:48%;border-radius:.7rem}

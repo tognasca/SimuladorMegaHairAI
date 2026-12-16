@@ -42,11 +42,12 @@ public sealed class OrcamentoController(OrcamentoLocal orcamento, IConfiguration
     public async Task<IActionResult> Opcoes(CancellationToken ct)
     {
         var itens = (await orcamento.LerAsync(ct)).Tabela.Itens;
+        var automatico = (await HttpContext.RequestServices.GetRequiredService<ExperienceService>().Regras(ct)).EnviarOrcamentoAutomaticamente;
         return Ok(new
         {
             origens = itens.Where(i => i.Grupo == "origem").Select(i => new OrcamentoLocal.Opcao(i.Id, i.Nome, i.Calculo, null)),
             metodos = itens.Where(i => i.Grupo == "metodo").Select(i => i.Id),
-            extras = itens.Where(i => i.Grupo == "opcional").Select(i => new OrcamentoLocal.Opcao(i.Id, i.Nome, i.Calculo, i.Valor)),
+            extras = itens.Where(i => i.Grupo == "opcional").Select(i => new OrcamentoLocal.Opcao(i.Id, i.Nome, i.Calculo, automatico ? i.Valor : null)),
             sobConsulta = itens.Where(i => i.Grupo == "consulta").Select(i => i.Nome)
         });
     }

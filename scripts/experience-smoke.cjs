@@ -1,0 +1,44 @@
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+(async()=>{
+  const browser=await chromium.launch({channel:'msedge',headless:true});
+  try {
+    const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+    page.setDefaultTimeout(18000);
+    const base='http://127.0.0.1:55499';
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+    await page.goto(base+'/experience/instagram');
+    await page.getByLabel('Primeiro nome').fill('Cliente');
+    await page.getByLabel('WhatsApp com DDD').fill('11999991212');
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button',{name:'Começar'}).click();
+    await page.getByText('Olá, Cliente').waitFor();
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+    console.log('Cadastro Instagram e largura móvel OK');
+    await page.getByText('Fazer uma simulação').click();
+    await page.getByText('Meu saldo e histórico').waitFor();
+    await page.goto(base+'/experience/whatsapp');
+    await page.getByText('Olá, Cliente').waitFor();
+    console.log('Captura e retorno pelo WhatsApp OK');
+    await page.goto(base+'/login?retorno=/comercial');
+    await page.locator('input[type=email]').fill('teste@example.invalid');
+    await page.locator('input[type=password]').fill(process.env.EXPERIENCE_TEST_PASSWORD);
+    await page.locator('button[type=submit]').click();
+    await page.getByText('Orçamentos e promoção').click();
+    const flag=page.getByLabel('Enviar orçamento automaticamente');
+    const anterior=await flag.isChecked();
+    await flag.setChecked(!anterior);
+    await page.getByRole('button',{name:'Salvar configurações'}).click();
+    await page.getByText('Alteração registrada.').waitFor();
+    await page.reload();
+    await page.getByText('Orçamentos e promoção').click();
+    assert.equal(await flag.isChecked(),!anterior);
+    await flag.setChecked(anterior);
+    await page.getByRole('button',{name:'Salvar configurações'}).click();
+    await page.getByText('Alteração registrada.').waitFor();
+    console.log('Login, alteração, persistência e restauração da flag OK');
+    assert.deepEqual(errors,[]);
+  } finally {await browser.close();}
+})().catch(e=>{ console.error(e.message);process.exitCode=1; });

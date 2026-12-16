@@ -33,12 +33,8 @@ public sealed class PixReconciliacao(
                         using var resp = await cliente.SendAsync(req, stoppingToken);
                         if (!resp.IsSuccessStatusCode) continue;
                         using var json = await resp.Content.ReadFromJsonAsync<JsonDocument>(cancellationToken: stoppingToken);
-                        if (json is null || !Confere(pedido, json.RootElement)) continue;
-                        var status = Texto(json.RootElement, "status");
-                        if (status == "approved")
-                            await creditos.LiberarAsync(pedido.Id, pedido.Pagamento!.Value, stoppingToken);
-                        else if (status is "cancelled" or "rejected" or "refunded" or "charged_back")
-                            await creditos.EncerrarReconciliacaoAsync(pedido.Id, stoppingToken);
+                        if (json is null || !Confere(pedido, json.RootElement, config["MercadoPago:CollectorId"])) continue;
+                        await creditos.Atualizar(pedido,json.RootElement,stoppingToken);
                     }
                     catch (Exception ex) when (!stoppingToken.IsCancellationRequested &&
                         ex is HttpRequestException or OperationCanceledException or JsonException)
@@ -55,8 +51,9 @@ public sealed class PixReconciliacao(
         }
     }
 
-    internal static bool Confere(CreditosSimulacao.PedidoPix pedido, JsonElement pagamento) =>
+    internal static bool Confere(CreditosSimulacao.PedidoPix pedido, JsonElement pagamento, string? recebedor = null) =>
         pagamento.ValueKind == JsonValueKind.Object
+        && (string.IsNullOrWhiteSpace(recebedor) || (pagamento.TryGetProperty("collector_id",out var conta) && conta.ToString()==recebedor))
         && pagamento.TryGetProperty("id", out var id) && id.ValueKind == JsonValueKind.Number
         && id.TryGetInt64(out var idRecebido) && idRecebido == pedido.Pagamento
         && Texto(pagamento, "external_reference") == pedido.Id.ToString("N")

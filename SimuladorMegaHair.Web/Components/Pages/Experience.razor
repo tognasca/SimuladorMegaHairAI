@@ -1,0 +1,138 @@
+@page "/experience"
+@page "/experience/{Origem}"
+@page "/experience/campanha/{Origem}"
+@rendermode InteractiveServer
+@inject IJSRuntime JS
+@inject ApiClient Api
+<PageTitle>Minha experiência | Tati Mega Hair</PageTitle>
+
+<div class="mh-app">
+<section class="mh-tela experience">
+    <span class="tat-page-eyebrow">TATI MEGA HAIR</span>
+    <h1 class="mh-titulo">@(conta==null ? "Experimente seu novo visual" : $"Olá, {conta.Nome}")</h1>
+    @if (mensagem!=null) { <p role="status">@mensagem</p> }
+    @if (!pronto) { <p>Preparando sua experiência…</p> }
+    else if (conta==null)
+    {
+        <p>Escolha uma foto e teste comprimentos, cores e texturas. Suas imagens ficam disponíveis por @regras.Horas horas.</p>
+        <label>Primeiro nome<input class="form-control" autocomplete="given-name" maxlength="60" @bind="nome" /></label>
+        <label>WhatsApp com DDD<input class="form-control" type="tel" autocomplete="tel" maxlength="25" @bind="telefone" /></label>
+        <details><summary>Termos e privacidade</summary>
+            <p>Use uma foto sua ou autorizada. O resultado de IA é ilustrativo. Usamos nome e WhatsApp para identificar seu atendimento, e sua foto para a simulação. Compartilhar com a Tati é opcional. O prazo das imagens é independente dos créditos. Você pode retirar imagens do histórico a qualquer momento.</p>
+        </details>
+        <label><input type="checkbox" @bind="aceite" /> Aceito os termos e estou ciente do tratamento dos meus dados.</label>
+        <button class="mh-btn mh-btn-primario" disabled="@(!aceite || ocupado)" @onclick="Entrar">Começar</button>
+        <details><summary>Recuperar acesso</summary>
+            <label>Código privado da carteira<input type="password" class="form-control" maxlength="64" @bind="codigo" /></label>
+            <button class="mh-link" disabled="@ocupado" @onclick="Recuperar">Recuperar minha experiência</button>
+        </details>
+    }
+    else
+    {
+        <p>Saldo pago de @conta.Saldo simulações</p>
+        @if(conta.Beneficio>0) { <p>Crédito comercial de @Reais(conta.Beneficio) até @conta.Validade?.ToString("dd/MM/yyyy"). Confirme o desconto na contratação.</p> }
+        <a class="mh-btn mh-btn-primario" href="/captura?online=true">Fazer uma simulação</a>
+        @if(cobranca)
+        {
+            <h2>Pacotes disponíveis</h2>
+            @foreach(var p in pacotes)
+            {
+                <article><strong>@p.Nome · @Reais(p.Preco)</strong><p>@p.Quantidade simulações</p>
+                @if(regras.Promocao && p.Promocao) { <small>O valor pago vira desconto na contratação por @regras.Dias dias. Um pacote por serviço, limitado ao preço do serviço.</small> }
+                </article>
+            }
+            <small>Você escolhe o pacote na etapa de pagamento, após personalizar o cabelo.</small>
+        }
+        <details><summary>Guardar código privado para outro aparelho</summary>
+            <p>Quem tiver o código poderá acessar as fotos e o saldo. Não compartilhe.</p>
+            <input aria-label="Código de recuperação" class="form-control" readonly value="@carteira" />
+        </details>
+        <h2>Meus resultados</h2>
+        <button class="mh-link" disabled="@ocupado" @onclick="Atualizar">Atualizar orçamentos</button>
+        @if(historico.Length==0) { <p>Você ainda não tem fotos disponíveis.</p> }
+        @foreach(var h in historico)
+        {
+            <article @key="h.Id">
+                <small>Disponível até @h.Expira.AddHours(-3).ToString("dd/MM/yyyy HH:mm") (Brasília)</small>
+                @if(h.Protocolo!=null)
+                {
+                    <p>Protocolo @h.Protocolo</p>
+                    <strong>@(h.Valor.HasValue ? $"Orçamento {Reais(h.Valor.Value)}" : "Sob consulta. Aguardando envio da Tati.")</strong>
+                    @if(h.Agenda) { <p>Agendamento solicitado</p> }
+                    else { <button class="mh-link" disabled="@ocupado" @onclick="()=>Agendar(h)">Solicitar agendamento</button> }
+                }
+                <button class="mh-link" disabled="@ocupado" @onclick="()=>Ver(h)">Ver resultado</button>
+                @if(visual?.Id==h.Id)
+                {
+                    <div class="fotos"><img src="@visual.FotoOriginalUrl" alt="Original" /><img src="@visual.FotoResultadoUrl" alt="Simulação" /></div>
+                    <a href="@visual.FotoResultadoUrl" download="meu-visual.jpg">Salvar imagem</a>
+                    @if(h.Protocolo==null) { <PedirOrcamento Resultado="visual" Carteira="@carteira" AoEnviar="Atualizar" /> }
+                    <details><summary>Excluir do histórico</summary>
+                    <button disabled="@ocupado" @onclick="()=>Excluir(h)">Confirmar exclusão</button></details>
+                }
+            </article>
+        }
+    }
+</section>
+</div>
+@code {
+    [Parameter] public string? Origem {get;set;}
+    private string nome="",telefone="",codigo="",carteira="";
+    private string? mensagem;
+    private bool pronto,aceite,ocupado,cobranca;
+    private RegrasExperience regras=new();
+    private ContaExperience? conta;
+    private PacoteExperience[] pacotes=[];
+    private VisualExperience[] historico=[];
+    private SimulacaoResponse? visual;
+    private static string Reais(decimal n)=>n.ToString("C2",System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if(!firstRender) return;
+        await Executar(async ()=>{
+            carteira=await JS.InvokeAsync<string>("megaHairResultado.carteiraPix");
+            regras=await Api.Experience<RegrasExperience>("regras",carteira);
+            pronto=true;
+            try { await Carregar(); }
+            catch(HttpRequestException e) when(e.StatusCode==System.Net.HttpStatusCode.NotFound) { }
+        });
+        StateHasChanged();
+    }
+    private async Task Executar(Func<Task> acao)
+    {
+        if(ocupado) return;
+        ocupado=true; mensagem=null;
+        try { await acao(); }
+        catch(HttpRequestException e) when(e.StatusCode==System.Net.HttpStatusCode.Gone) { mensagem="Este convite expirou ou atingiu o limite de acessos."; }
+        catch(Exception) { mensagem="Não foi possível continuar. Confira os dados e tente novamente."; }
+        finally { ocupado=false; }
+    }
+    private async Task Carregar()
+    {
+        conta=await Api.Experience<ContaExperience>("conta",carteira);
+        historico=await Api.Experience<VisualExperience[]>("historico",carteira);
+        cobranca=(await Api.ObterOfertaPixAsync(default))?.Ativo==true;
+        if(cobranca) pacotes=await Api.Experience<PacoteExperience[]>("pacotes",carteira);
+    }
+    private Task Entrar()=>Executar(async ()=>{
+        await Api.Experience<bool>("entrada",carteira,new EntradaExperience(nome,telefone,Origem??"direto",aceite));
+        await Carregar();
+    });
+    private Task Recuperar()=>Executar(async ()=>{
+        if(codigo.Length!=64 || !codigo.All(char.IsAsciiHexDigit)) throw new ArgumentException();
+        await Api.Experience<ContaExperience>("conta",codigo);
+        await JS.InvokeVoidAsync("megaHairResultado.restaurarCarteiraPix",codigo,"");
+        carteira=codigo; codigo="";
+        await Carregar();
+    });
+    private Task Atualizar()=>Executar(Carregar);
+    private Task Ver(VisualExperience h)=>Executar(async ()=>{ visual=await Api.Visual(h.Id,carteira); });
+    private Task Agendar(VisualExperience h)=>Executar(async ()=>{
+        await Api.Experience<bool>($"agenda/{h.Protocolo}",carteira,new {});
+        await Carregar();
+    });
+    private Task Excluir(VisualExperience h)=>Executar(async ()=>{
+        await Api.Experience<bool>($"visual/{h.Id}",carteira,metodo:HttpMethod.Delete);
+        visual=null; await Carregar();
+    });
+}

@@ -33,6 +33,10 @@ services:
       OpenAI__Quality: ${OpenAI__Quality:-high}
       Pipeline__Metodo: ${MEGAHAIR_METODO:-openai}
       PublicBaseUrl: ${PUBLIC_API_URL:-https://api-simulador.tatimegahair.com.br}
+      MercadoPago__AccessToken: ${MERCADOPAGO_ACCESS_TOKEN:-}
+      MercadoPago__WebhookSecret: ${MERCADOPAGO_WEBHOOK_SECRET:-}
+      MercadoPago__CollectorId: ${MERCADOPAGO_COLLECTOR_ID:-}
+      Piloto__OperadorEmail: ${PILOTO_OPERADOR_EMAIL:-}
       Creditos__Ativo: ${CREDITOS_ATIVO:-false}
       Orcamento__ChaveSincronizacao: ${Orcamento__ChaveSincronizacao:-}
       AllowedOrigins__0: http://localhost:5180

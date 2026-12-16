@@ -59,7 +59,7 @@ public sealed class PainelPiloto(AppDbContext db, IConfiguration config)
             )
             SELECT COALESCE((SELECT usadas FROM simulador_creditos_dia JOIN hoje USING (dia)), 0) AS "GratuitasHoje",
                    (SELECT count(*) FROM simulador_creditos_pix WHERE liberado) AS "PacotesLiberados",
-                   COALESCE((SELECT sum(valor) FROM simulador_creditos_pix WHERE liberado), 0) AS "ReceitaPix",
+                   COALESCE((SELECT sum(valor-estorno) FROM simulador_creditos_pix WHERE liberado), 0) AS "ReceitaPix",
                    COALESCE((SELECT sum(saldo) FROM simulador_creditos_carteira), 0) AS "CreditosDisponiveis",
                    count(*) FILTER (WHERE tipo = 'publico') AS "GeracoesPublicasHoje",
                    count(*) FILTER (WHERE tipo = 'equipe') AS "GeracoesEquipeHoje",

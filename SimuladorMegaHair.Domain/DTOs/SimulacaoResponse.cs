@@ -5,6 +5,7 @@ public class SimulacaoResponse
     public Guid Id { get; set; }
     public string FotoOriginalUrl { get; set; } = string.Empty;
     public string FotoResultadoUrl { get; set; } = string.Empty;
+    public bool OrcamentoManual { get; set; }
     public decimal ValorEstimado { get; set; }
     public bool PrecoMegaHairProIndisponivel { get; set; }
     public string Comprimento { get; set; } = string.Empty;
