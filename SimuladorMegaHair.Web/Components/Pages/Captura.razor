@@ -508,16 +508,26 @@
             <div class="mh-espelho-meio">
                 <div class="mh-palco" id="mh-palco">
                     <canvas id="mh-preview" class="mh-preview"></canvas>
-                    <svg class="mh-guia" viewBox="0 0 200 300" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                        <ellipse cx="100" cy="59" rx="27" ry="35" />
-                        <path d="M72 103 C52 113 43 137 38 165 L24 292 M128 103 C148 113 157 137 162 165 L176 292" />
-                        <path d="M39 229 Q100 247 161 229" />
+                    <svg class="mh-guia" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+                        <ellipse cx="150" cy="88" rx="41" ry="53" />
+                        <path d="M111 143 C67 155 61 194 55 228 L34 389 M189 143 C233 155 239 194 245 228 L266 389" />
+                        <path d="M57 317 Q150 337 243 317" />
                     </svg>
                     <div class="mh-palco-dicas">
-                        <span>Afaste-se um pouco e enquadre do topo da cabeça até a cintura.</span>
-                        <small>Deixe os ombros e a cintura visíveis para um resultado mais fiel.</small>
+                        <span>Centralize o rosto no oval.</span>
+                        <small>Inclua o topo da cabeça, os ombros e a cintura.</small>
                     </div>
 
+                    @if(erroCamera is null)
+                    {
+                        <div class="mh-zoom" role="group" aria-label="Aproximação da câmera">
+                            @foreach(var nivel in new[]{1d,1.2d,1.5d})
+                            {
+                                <button type="button" aria-pressed="@(zoomFoto==nivel?"true":"false")"
+                                    @onclick="()=>AproximarFoto(nivel)">@nivel.ToString("0.#", PtBr)×</button>
+                            }
+                        </div>
+                    }
                     @if (erroCamera is not null)
                     {
                         <div class="mh-camera-erro" role="alert">
@@ -580,6 +590,12 @@
     private string cpfPix = "";
     private string? mensagemPix;
     private bool consultandoPix;
+    private double zoomFoto=1;
+    private async Task AproximarFoto(double nivel)
+    {
+        await JS.InvokeVoidAsync("megaHairEspelho.definirZoom",nivel);
+        zoomFoto=nivel;
+    }
     private bool forcarNovaPix;
     private bool previaPixConfirmada;
     private decimal? precoPixConfirmado;
@@ -791,6 +807,7 @@
     private async Task IniciarCameraAsync()
     {
         cameraPronta = false;
+        await AproximarFoto(zoomFoto);
         var r = await JS.InvokeAsync<ResultadoCamera>("megaHairEspelho.iniciar", "mh-preview", "mh-video", cameraFrontal);
         if (!r.Ok)
         {
