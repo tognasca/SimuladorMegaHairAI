@@ -148,20 +148,21 @@ public sealed class CreditosSimulacao(AppDbContext db, IConfiguration config, Pa
         {
             var ajustes = await painel.LerAsync(ct);
             if (pacote.HasValue && !await experience.Sessao(carteira,ct)) return null;
+            var desconto=pacote.HasValue ? await experience.Percentual(carteira,ct) : 0;
             await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO simulador_creditos_pix (id, carteira, valor, creditos, salao, pacote, beneficio_dias)
-                SELECT {id},{carteira},coalesce(p.preco,{ajustes.Preco}),coalesce(p.quantidade,{ajustes.Quantidade}),
-                  s.id,p.codigo,CASE WHEN c.promocao AND coalesce(p.promocao,true) THEN c.dias END
+                INSERT INTO simulador_creditos_pix (id, carteira, valor, creditos, salao, pacote, beneficio_dias, desconto_cupom)
+                SELECT {id},{carteira},coalesce(round(p.preco*(100-{desconto})/100,2),{ajustes.Preco}),coalesce(p.quantidade,{ajustes.Quantidade}),
+                  s.id,p.codigo,CASE WHEN c.promocao AND coalesce(p.promocao,true) THEN c.dias END,coalesce(p.preco-round(p.preco*(100-{desconto})/100,2),0)
                 FROM saas_saloes s LEFT JOIN experience_config c ON s.id=c.salao
                 LEFT JOIN experience_pacote p ON p.salao=s.id AND p.codigo={pacote}
-                WHERE s.id={experience.Salao} AND ({!pacote.HasValue} OR (p.ativo AND p.preco>=p.quantidade*{ajustes.CustoIa}))
+                WHERE s.id={experience.Salao} AND ({!pacote.HasValue} OR (p.ativo AND round(p.preco*(100-{desconto})/100,2)>=greatest(1,p.quantidade*{ajustes.CustoIa})))
                 ON CONFLICT DO NOTHING
                 """, ct);
         }
 
         var pedidos = await db.Database.SqlQuery<PedidoPix>($"""
             SELECT id AS "Id", valor AS "Valor", creditos AS "Creditos", pagamento AS "Pagamento",
-                   liberado AS "Liberado"
+                   liberado AS "Liberado",estado AS "Estado"
             FROM simulador_creditos_pix WHERE id = {id} AND carteira = {carteira} AND (salao IS NULL OR salao={experience.Salao})
             """).ToListAsync(ct);
         return pedidos.SingleOrDefault();
@@ -179,7 +180,7 @@ public sealed class CreditosSimulacao(AppDbContext db, IConfiguration config, Pa
             SET reconciliar_em = now() + interval '5 minutes'
             FROM lote WHERE p.id = lote.id
             RETURNING p.id AS "Id", p.valor AS "Valor", p.creditos AS "Creditos",
-                      p.pagamento AS "Pagamento", p.liberado AS "Liberado"
+                      p.pagamento AS "Pagamento", p.liberado AS "Liberado",p.estado AS "Estado"
             """).ToListAsync(ct);
 
     public async Task EncerrarReconciliacaoAsync(Guid pedido, CancellationToken ct) =>
@@ -216,7 +217,7 @@ public sealed class CreditosSimulacao(AppDbContext db, IConfiguration config, Pa
 
     public async Task<PedidoPix?> PorPagamento(long pagamento,CancellationToken ct) =>
         (await db.Database.SqlQuery<PedidoPix>($"""
-            SELECT id AS "Id",valor AS "Valor",creditos AS "Creditos",pagamento AS "Pagamento",liberado AS "Liberado"
+            SELECT id AS "Id",valor AS "Valor",creditos AS "Creditos",pagamento AS "Pagamento",liberado AS "Liberado",estado AS "Estado"
             FROM simulador_creditos_pix WHERE pagamento={pagamento} AND (salao IS NULL OR salao={experience.Salao})
             """).ToListAsync(ct)).SingleOrDefault();
 
@@ -243,9 +244,12 @@ public sealed class CreditosSimulacao(AppDbContext db, IConfiguration config, Pa
                 """,ct);
         }
         if(status is "cancelled" or "rejected")
-            await EncerrarReconciliacaoAsync(pedido.Id,ct);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE simulador_creditos_pix SET estado={status},reconciliar_em='infinity'
+                WHERE id={pedido.Id} AND NOT liberado
+                """,ct);
         await tx.CommitAsync(ct);
     }
 
-    public sealed record PedidoPix(Guid Id, decimal Valor, int Creditos, long? Pagamento, bool Liberado);
+    public sealed record PedidoPix(Guid Id, decimal Valor, int Creditos, long? Pagamento, bool Liberado, string Estado = "pending");
 }

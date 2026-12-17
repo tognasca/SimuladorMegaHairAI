@@ -77,7 +77,7 @@ public class ExperienceTests
         Assert.IsType<NoContentResult>(await api.CriarLink(new("instagram",1,1),ct));
         var links=Assert.IsType<List<Convite>>(Assert.IsType<OkObjectResult>(await api.Links(ct)).Value);
         api.HttpContext.User=cliente;
-        var dados=new EntradaExperience("Teste","11999991212",links.First().Token,true);
+        var dados=new EntradaExperience("Teste","11999991212",links.First(x=>x.Origem=="instagram" && x.Usos==0).Token,true);
         Assert.IsType<NoContentResult>(await api.Entrar(dados,ct));
         Assert.Equal(410,Assert.IsType<StatusCodeResult>(await api.Entrar(dados,ct)).StatusCode);
         var pedido=await creditos.PedidoAsync(Guid.NewGuid(),hash,true,ct,2);
@@ -92,6 +92,29 @@ public class ExperienceTests
             var cr=new CreditosSimulacao(outro,config,new(outro,config),new(outro,config));
             await cr.Atualizar(pedido,JsonSerializer.SerializeToElement(new { status="approved" }),ct);
         }
+        config["MercadoPago:CollectorId"]="456";
+        config["MercadoPago:WebhookSecret"]=token;
+        config["MercadoPago:AccessToken"]="teste-sem-rede";
+        var recebido=14.89m;
+        var fake=new ExperienceProviderTests.ClienteTeste(req=>new(System.Net.HttpStatusCode.OK){
+            Content=System.Net.Http.Json.JsonContent.Create(new {
+                id=pagamento,collector_id=456,payment_method_id="pix",currency_id="BRL",external_reference=pedido.Id.ToString("N"),
+                transaction_amount=recebido,status="approved"
+            })
+        });
+        var notificacao=new CreditosController(creditos,fake,config,painel,servico);
+        notificacao.ControllerContext=new ControllerContext{HttpContext=new DefaultHttpContext()};
+        notificacao.Request.QueryString=new QueryString($"?data.id={pagamento}");
+        Assert.IsType<UnauthorizedResult>(await notificacao.Webhook(ct));
+        var ts=DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var msg=$"id:{pagamento};request-id:teste;ts:{ts};";
+        var sig=HMACSHA256.HashData(Encoding.UTF8.GetBytes(token),Encoding.UTF8.GetBytes(msg));
+        notificacao.Request.Headers["x-request-id"]="teste";
+        notificacao.Request.Headers["x-signature"]=$"ts={ts},v1={Convert.ToHexString(sig)}";
+        Assert.Equal(502,Assert.IsType<StatusCodeResult>(await notificacao.Webhook(ct)).StatusCode);
+        recebido=14.90m;
+        Assert.IsType<OkResult>(await notificacao.Webhook(ct));
+        Assert.IsType<OkResult>(await notificacao.Webhook(ct));
         await Task.WhenAll(Aprovar(),Aprovar(),Aprovar());
         var conta=Assert.IsType<ContaExperience>(Assert.IsType<OkObjectResult>(await api.Conta(ct)).Value);
         Assert.Equal(3,conta.Saldo);
@@ -115,11 +138,18 @@ public class ExperienceTests
         api.HttpContext.User=operador;
         await api.Salvar(new(){Promocao=true},ct);
         Assert.Null((await Historico()).Single().Valor);
+        Assert.IsType<NoContentResult>(await api.Andamento(protocolo,new("Em contato","Teste",DateTime.UtcNow),ct));
         Assert.IsType<NoContentResult>(await api.Enviar(protocolo,new(1490,false),ct));
         Assert.IsType<ConflictResult>(await api.Enviar(protocolo,new(1490,false),ct));
         Assert.Equal(1490,(await Historico()).Single().Valor);
         Assert.IsType<NoContentResult>(await api.Contratar(protocolo,new(1490,true),ct));
         Assert.IsType<ConflictResult>(await api.Contratar(protocolo,new(1490,true),ct));
+        var campanhas=Assert.IsType<List<ResumoCampanha>>(Assert.IsType<OkObjectResult>(await api.Campanhas(ct)).Value);
+        Assert.True(campanhas.Single(x=>x.Origem=="instagram").Contratos>0);
+        config["Experience:LimiteProfissional"]="1";
+        var profissional=Guid.NewGuid().ToString();
+        Assert.True(await servico.AutorizarGeracao(profissional,0.5m,ct));
+        Assert.False(await servico.AutorizarGeracao(profissional,0.5m,ct));
         var pedidos=Assert.IsType<List<Atendimento>>(Assert.IsType<OkObjectResult>(await api.Atendimentos(ct)).Value);
         Assert.Equal(14.90m,pedidos.Single(x=>x.Id==protocolo).Desconto);
         api.HttpContext.User=cliente;
@@ -134,10 +164,32 @@ public class ExperienceTests
         await api.Excluir(auto.Id,ct);
         Assert.Single(await Historico());
         await ExperienceWorker.Limpar(db,servico.Salao,Path.GetTempPath(),ct);
+        async Task<(Guid id,CreditosSimulacao.Reserva status)> Reservar()
+        {
+            await using var outro=new AppDbContext(op);
+            var cr=new CreditosSimulacao(outro,config,new(outro,config),new(outro,config));
+            var id=Guid.NewGuid();
+            return (id,await cr.ReservarAsync(hash,id,ct));
+        }
+        var tentativas=await Task.WhenAll(Reservar(),Reservar(),Reservar(),Reservar());
+        Assert.Equal(3,tentativas.Count(t=>t.status==CreditosSimulacao.Reserva.Paga));
+        Assert.Equal(1,tentativas.Count(t=>t.status==CreditosSimulacao.Reserva.Bloqueada));
+        foreach(var t in tentativas) await creditos.EstornarAsync(t.id);
         var estorno=JsonSerializer.SerializeToElement(new { status="refunded" });
         await creditos.Atualizar(pedido,estorno,ct);
         await creditos.Atualizar(pedido,estorno,ct);
         Assert.Equal(0,(await creditos.RecuperarAsync(hash,ct))!.Saldo);
+        api.HttpContext.User=operador;
+        Assert.IsType<NoContentResult>(await api.CriarLink(new("cupom",2,1,2,10),ct));
+        var promo=Assert.IsType<List<Convite>>(Assert.IsType<OkObjectResult>(await api.Links(ct)).Value).First(x=>x.Origem=="cupom" && x.Usos==0);
+        api.HttpContext.User=cliente;
+        var outroToken=Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        api.Request.Headers["X-Simulador-Carteira"]=outroToken;
+        Assert.IsType<NoContentResult>(await api.Entrar(dados with {Origem=promo.Token},ct));
+        Assert.Equal(2,Assert.IsType<ContaExperience>(Assert.IsType<OkObjectResult>(await api.Conta(ct)).Value).Saldo);
+        var promocional=await creditos.PedidoAsync(Guid.NewGuid(),CreditosSimulacao.Carteira(outroToken)!,true,ct,2);
+        Assert.Equal(13.41m,promocional!.Valor);
+        api.Request.Headers["X-Simulador-Carteira"]=token;
         var segundo=await creditos.PedidoAsync(Guid.NewGuid(),hash,true,ct,1);
         await creditos.RegistrarPagamentoAsync(segundo!.Id,pagamento-1,ct);
         await creditos.LiberarAsync(segundo.Id,pagamento-1,ct);

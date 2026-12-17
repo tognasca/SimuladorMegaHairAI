@@ -48,21 +48,57 @@
             <label>Campanha<input maxlength="80" @bind="campanha" /></label>
             <label>Validade em dias<input type="number" min="1" @bind="dias" /></label>
             <label>Máximo de entradas<input type="number" min="1" @bind="limite" /></label>
+            <label>Créditos gratuitos por entrada<input type="number" min="0" max="50" @bind="bonus" /></label>
+            <label>Cupom do link (% sobre pacotes)<input type="number" min="0" max="90" @bind="percentual" /></label>
             <button class="mh-btn mh-btn-primario" @onclick="CriarLink">Criar link</button>
             @foreach(var l in links.Where(x=>!x.Revogado))
             {
-                <article>@l.Origem · @l.Usos de @l.Limite · até @l.Expira.ToString("dd/MM/yyyy")
+                <article>@l.Origem · @l.Usos de @l.Limite · até @l.Expira.ToString("dd/MM/yyyy") · @l.Bonus bônus · @l.Percentual%
                     <button class="mh-link" @onclick="()=>Copiar(l.Token)">Copiar</button>
+                    <button class="mh-link" @onclick="()=>MostrarQr(l.Token)">Exibir QR Code</button>
+                    @if(tokenQr==l.Token)
+                    {
+                        <a download="convite.png" href="@imagemQr"><img alt="Baixar QR Code do convite" src="@imagemQr" /></a>
+                    }
                     <a href="@Compartilhar(l.Token)" target="_blank" rel="noopener">WhatsApp</a>
                     <button class="mh-link" @onclick="()=>Revogar(l)">Revogar</button>
                 </article>
             }
         </details>
+        <details>
+            <summary>Resultados por campanha</summary>
+            @foreach(var c in campanhas)
+            {
+                <article>
+                    <strong>@c.Origem · @c.Clientes entradas</strong>
+                    <p>@c.Pacotes pacotes · @Reais(c.ReceitaPix) após estornos · @c.Simulacoes simulações</p>
+                    <p>@c.Orcamentos orçamentos pedidos · @c.Enviados enviados · @c.Agendas pedidos de agenda</p>
+                    <p>@c.Contratos contratações · @Reais(c.Servicos) em serviços · @Reais(c.Descontos) em descontos</p>
+                </article>
+            }
+            <a download="campanhas.json" href="@Exportar(campanhas)">Exportar indicadores</a>
+        </details>
+        @if(config is not null)
+        {
+            <details>
+                <summary>Integrações e limites</summary>
+                <p>Configuração detectada no servidor. O estado da conexão depende do provedor.</p>
+                <p>Pix · @Estado(config.Pix) | Webhook · @Estado(config.Webhook) | Eventos · @Estado(config.Eventos)</p>
+                <p>IA · @Estado(config.IA) | Preço · @(config.PrecoRemoto?"MegaHairPro direto":"Tabela do simulador")</p>
+                <p>Limites diários (zero desativa) · @config.PorProfissional por profissional · @config.PorSalao por salão · @Reais(config.TetoDiario) em IA</p>
+                <p>Taxa estimada de @config.Taxa% · margem mínima de @config.Margem%</p>
+            </details>
+        }
         <h2>Últimos @itens.Length pedidos</h2>
         <p>@itens.Count(x=>x.Contratado!=null) contratações · @Reais(itens.Where(x=>x.Contratado!=null).Sum(x=>(x.Valor??0)-(x.Desconto??0))) em serviços · @Reais(itens.Sum(x=>x.Desconto??0)) em descontos</p>
         <label>Buscar por nome, WhatsApp ou origem<input type="search" @bind="busca" @bind:event="oninput" /></label>
         <button class="mh-link" @onclick="Atualizar">Atualizar pedidos</button>
-        @foreach(var item in itens.Where(x=>$"{x.Nome} {x.Whatsapp} {x.Origem}".Contains(busca,StringComparison.OrdinalIgnoreCase)))
+        <label>Filtrar<select @bind="filtro">
+            <option>Todos</option><option>Pendentes</option><option>Enviados</option><option>Agendamento solicitado</option><option>Contratados</option>
+        </select></label>
+        <label><input type="checkbox" @bind="antigos" /> Mais antigos primeiro</label>
+        <a href="@Exportar(Filtrados())" download="atendimentos.json">Exportar atendimentos filtrados</a>
+        @foreach(var item in Filtrados())
         {
             <article @key="item.Id">
                 <strong>@item.Nome · @item.Origem</strong>
@@ -75,6 +111,16 @@
                     <img src="@visual.FotoOriginalUrl" alt="Original" />
                     <img src="@visual.FotoResultadoUrl" alt="Simulação" />
                 }
+                <details>
+                    <summary>@(item.Etapa??"Atualizar atendimento") · @item.Responsavel</summary>
+                    <label>Etapa<select @bind="andamentos[item.Id].Etapa">
+                        <option>Em contato</option><option>Agendamento confirmado</option>
+                        <option>Serviço realizado</option><option>Perdido</option>
+                    </select></label>
+                    <label>Observações<textarea maxlength="1000" @bind="andamentos[item.Id].Notas"></textarea></label>
+                    <label>Próxima ação (Brasília)<input type="datetime-local" @bind="andamentos[item.Id].Proxima" /></label>
+                    <button class="mh-link" @onclick="()=>Andamento(item)">Registrar andamento</button>
+                </details>
                 @if(item.Enviado==null)
                 {
                     <label>Orçamento em reais<input type="number" step=".01" min=".01" @bind="precos[item.Id]" /></label>
@@ -106,14 +152,50 @@
     private bool pronto,ocupado;
     private string? mensagem;
     private string busca="",campanha="";
-    private int dias=7,limite=1;
+    private int dias=7,limite=1,bonus,percentual;
     private Atendimento[] itens=[];
+    private ResumoCampanha[] campanhas=[];
+    private IntegracoesExperience? config;
+    private string filtro="Todos";
+    private bool antigos;
+    private string Estado(bool ativo)=>ativo ? "Configurado":"Inativo";
+    private static string Exportar<T>(T dados)=>"data:application/json;base64,"+Convert.ToBase64String(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(dados));
+    private IEnumerable<Atendimento> Filtrados()
+    {
+        var lista=itens.Where(x=>$"{x.Nome} {x.Whatsapp} {x.Origem}".Contains(busca,StringComparison.OrdinalIgnoreCase))
+            .Where(x=>filtro switch{
+                "Pendentes"=>x.Enviado==null,"Enviados"=>x.Enviado!=null,"Agendamento solicitado"=>x.Agenda,
+                "Contratados"=>x.Contratado!=null,_=>true
+            });
+        return antigos ? lista.Reverse() : lista;
+    }
     private Convite[] links=[];
     private PacoteExperience[] pacotes=[];
     private RegrasExperience regras=new();
     private SimulacaoResponse? visual;
     private Dictionary<Guid,decimal?> precos=new();
+    private sealed class Edicao
+    {
+        public string Etapa {get;set;}="Em contato";
+        public string? Notas {get;set;}
+        public DateTime? Proxima {get;set;}
+    }
+    private Dictionary<Guid,Edicao> andamentos=new();
+    private Task Andamento(Atendimento item)
+    {
+        var e=andamentos[item.Id];
+        return Acao($"andamento/{item.Id}",new Evolucao(e.Etapa,e.Notas,e.Proxima.HasValue ?
+            DateTime.SpecifyKind(e.Proxima.Value.AddHours(3),DateTimeKind.Utc) : null),HttpMethod.Put);
+    }
     private static string Reais(decimal n)=>n.ToString("C2",System.Globalization.CultureInfo.GetCultureInfo("pt-BR"));
+    private string? tokenQr,imagemQr;
+    private void MostrarQr(string token)
+    {
+        using var dados=QRCoder.QRCodeGenerator.GenerateQrCode(Url(token),QRCoder.QRCodeGenerator.ECCLevel.M);
+        using var qr=new QRCoder.PngByteQRCode(dados);
+        imagemQr="data:image/png;base64,"+Convert.ToBase64String(qr.GetGraphic(6));
+        tokenQr=token;
+    }
     private string Url(string token)=>Nav.BaseUri+"experience/"+token;
     private string Compartilhar(string token)=>"https://wa.me/?text="+Uri.EscapeDataString("Experimente seu novo visual com a Tati! "+Url(token));
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -134,10 +216,13 @@
     private async Task Carregar()
     {
         itens=await Api.Experience<Atendimento[]>("atendimentos");
+        andamentos=itens.ToDictionary(x=>x.Id,x=>new Edicao{Etapa=x.Etapa??"Em contato",Notas=x.Notas,Proxima=x.Proxima?.AddHours(-3)});
         precos=itens.ToDictionary(x=>x.Id,x=>x.Valor);
         regras=await Api.Experience<RegrasExperience>("regras");
         links=await Api.Experience<Convite[]>("links");
         pacotes=await Api.Experience<PacoteExperience[]>("pacotes");
+        config=await Api.Experience<IntegracoesExperience>("integracoes");
+        campanhas=await Api.Experience<ResumoCampanha[]>("campanhas");
         pronto=true;
     }
     private Task Atualizar()=>Executar(Carregar);
@@ -147,7 +232,7 @@
     });
     private Task Salvar()=>Acao("regras",regras,HttpMethod.Put);
     private Task Pacote(PacoteExperience p)=>Acao("pacotes",p,HttpMethod.Put);
-    private Task CriarLink()=>Acao("links",new LinkExperience(campanha,dias,limite));
+    private Task CriarLink()=>Acao("links",new LinkExperience(campanha,dias,limite,bonus,percentual));
     private Task Revogar(Convite l)=>Acao($"links/{l.Token}",null,HttpMethod.Delete);
     private Task Copiar(string token)=>Executar(async ()=>{await JS.InvokeVoidAsync("navigator.clipboard.writeText",Url(token)); mensagem="Link copiado.";});
     private Task Foto(Atendimento item)=>Executar(async ()=>{visual=await Api.Visual(item.Simulacao);});

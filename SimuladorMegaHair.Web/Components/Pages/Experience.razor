@@ -23,13 +23,13 @@
         <label><input type="checkbox" @bind="aceite" /> Aceito os termos e estou ciente do tratamento dos meus dados.</label>
         <button class="mh-btn mh-btn-primario" disabled="@(!aceite || ocupado)" @onclick="Entrar">Começar</button>
         <details><summary>Recuperar acesso</summary>
-            <label>Código privado da carteira<input type="password" class="form-control" maxlength="64" @bind="codigo" /></label>
+            <label>Código temporário do outro aparelho<input type="password" class="form-control" maxlength="32" @bind="codigo" /></label>
             <button class="mh-link" disabled="@ocupado" @onclick="Recuperar">Recuperar minha experiência</button>
         </details>
     }
     else
     {
-        <p>Saldo pago de @conta.Saldo simulações</p>
+        <p>Saldo de @conta.Saldo simulações</p>
         @if(conta.Beneficio>0) { <p>Crédito comercial de @Reais(conta.Beneficio) até @conta.Validade?.ToString("dd/MM/yyyy"). Confirme o desconto na contratação.</p> }
         <a class="mh-btn mh-btn-primario" href="/captura?online=true">Fazer uma simulação</a>
         @if(cobranca)
@@ -41,11 +41,16 @@
                 @if(regras.Promocao && p.Promocao) { <small>O valor pago vira desconto na contratação por @regras.Dias dias. Um pacote por serviço, limitado ao preço do serviço.</small> }
                 </article>
             }
-            <small>Você escolhe o pacote na etapa de pagamento, após personalizar o cabelo.</small>
+            @if(pacotes.Length>0)
+            {
+                <a class="mh-btn mh-btn-secundario" href="/captura?online=true&amp;comprar=true">Comprar créditos com Pix</a>
+                <small>Os créditos pagos valem por 30 dias.</small>
+            }
         }
-        <details><summary>Guardar código privado para outro aparelho</summary>
-            <p>Quem tiver o código poderá acessar as fotos e o saldo. Não compartilhe.</p>
-            <input aria-label="Código de recuperação" class="form-control" readonly value="@carteira" />
+        <details><summary>Acessar em outro aparelho</summary>
+            <p>O código é de uso único e vale por 10 minutos. Quem tiver o código poderá acessar as fotos e o saldo. Não compartilhe.</p>
+            <button class="mh-link" disabled="@ocupado" @onclick="GerarCodigo">Gerar código temporário</button>
+            @if(temporario!=null){ <input aria-label="Código de recuperação" class="form-control" readonly value="@temporario" /> }
         </details>
         <h2>Meus resultados</h2>
         <button class="mh-link" disabled="@ocupado" @onclick="Atualizar">Atualizar orçamentos</button>
@@ -66,7 +71,7 @@
                 {
                     <div class="fotos"><img src="@visual.FotoOriginalUrl" alt="Original" /><img src="@visual.FotoResultadoUrl" alt="Simulação" /></div>
                     <a href="@visual.FotoResultadoUrl" download="meu-visual.jpg">Salvar imagem</a>
-                    @if(h.Protocolo==null) { <PedirOrcamento Resultado="visual" Carteira="@carteira" AoEnviar="Atualizar" /> }
+                    @if(h.Protocolo==null) { <PedirOrcamento Resultado="visual" Carteira="@carteira" Conta="conta" AoEnviar="Atualizar" /> }
                     <details><summary>Excluir do histórico</summary>
                     <button disabled="@ocupado" @onclick="()=>Excluir(h)">Confirmar exclusão</button></details>
                 }
@@ -78,7 +83,7 @@
 @code {
     [Parameter] public string? Origem {get;set;}
     private string nome="",telefone="",codigo="",carteira="";
-    private string? mensagem;
+    private string? mensagem,temporario;
     private bool pronto,aceite,ocupado,cobranca;
     private RegrasExperience regras=new();
     private ContaExperience? conta;
@@ -118,11 +123,13 @@
         await Api.Experience<bool>("entrada",carteira,new EntradaExperience(nome,telefone,Origem??"direto",aceite));
         await Carregar();
     });
+    private Task GerarCodigo()=>Executar(async ()=>{
+        temporario=(await Api.Experience<CodigoTemporario>("codigo",carteira,new {})).Codigo;
+    });
     private Task Recuperar()=>Executar(async ()=>{
-        if(codigo.Length!=64 || !codigo.All(char.IsAsciiHexDigit)) throw new ArgumentException();
-        await Api.Experience<ContaExperience>("conta",codigo);
-        await JS.InvokeVoidAsync("megaHairResultado.restaurarCarteiraPix",codigo,"");
-        carteira=codigo; codigo="";
+        var recuperada=await Api.Experience<CodigoTemporario>("recuperar",carteira,new CodigoTemporario(codigo));
+        await JS.InvokeVoidAsync("megaHairResultado.restaurarCarteiraPix",recuperada.Codigo,"");
+        carteira=recuperada.Codigo; codigo="";
         await Carregar();
     });
     private Task Atualizar()=>Executar(Carregar);

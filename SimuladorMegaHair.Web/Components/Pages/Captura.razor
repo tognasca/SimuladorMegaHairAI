@@ -22,6 +22,7 @@
     {
         <section class="mh-tela">
             <a href="/experience">Meu saldo e histórico</a>
+            @if(contaOnline!=null) { <p>@contaOnline.Nome · Saldo de @contaOnline.Saldo créditos</p> }
             <p>Salve suas imagens em até @regrasOnline.Horas horas. Uma nova simulação paga consome um crédito.</p>
         </section>
     }
@@ -270,7 +271,7 @@
                         <button type="button" class="mh-passo-qtd" aria-label="Aumentar 10 gramas" @onclick="() => AjustarGramas(10)">+</button>
                     </div>
                 </div>
-                <button type="button" class="mh-link" @onclick="AbrirRecuperacaoPix">
+                <button type="button" hidden="@Online" class="mh-link" @onclick="AbrirRecuperacaoPix">
                     Já comprei créditos
                 </button>
                 @if (opcoesOrcamento?.Extras is { Length: > 0 } extras)
@@ -354,7 +355,14 @@
             @if (pix?.Status == "approved")
             {
                 <p role="status">Pagamento aprovado. Seus créditos estão disponíveis neste navegador.</p>
-                <button type="button" class="mh-btn mh-btn-primario" @onclick="() => GerarSimulacaoAsync(forcarNovaPix)">Gerar meu visual</button>
+                @if(foto==null)
+                {
+                    <a href="/experience" class="mh-btn mh-btn-primario">Ver saldo e iniciar simulação</a>
+                }
+                else
+                {
+                    <button type="button" class="mh-btn mh-btn-primario" @onclick="() => GerarSimulacaoAsync(forcarNovaPix)">Gerar meu visual</button>
+                }
             }
             else if (pix?.CopiaECola is { Length: > 0 } copia)
             {
@@ -381,12 +389,15 @@
                     <button type="button" class="mh-btn mh-btn-secundario" disabled="@consultandoPix" @onclick="VerificarPixAsync">Verificar Pix anterior</button>
                 }
             }
+            @if(!Online)
+            {
             <details>
                 <summary>Código para recuperar créditos em outro aparelho</summary>
                 <p>Guarde este código em um local privado antes de pagar. Quem tiver o código pode usar o saldo.</p>
                 <label for="backup-pix">Código da carteira</label>
                 <input id="backup-pix" class="form-control" readonly value="@carteiraPix" />
             </details>
+            }
             @if (mensagemPix is not null)
             {
                 <p role="status">@mensagemPix</p>
@@ -500,7 +511,7 @@
             <div class="mh-acoes-principais">
                 @if(Online && carteiraPix!=null)
                 {
-                    <PedirOrcamento @key="resultado.Id" Resultado="resultado" Carteira="@carteiraPix" />
+                    <PedirOrcamento @key="resultado.Id" Resultado="resultado" Carteira="@carteiraPix" Conta="contaOnline" />
                 }
                 else
                 {
@@ -547,16 +558,26 @@
             <div class="mh-espelho-meio">
                 <div class="mh-palco" id="mh-palco">
                     <canvas id="mh-preview" class="mh-preview"></canvas>
-                    <svg class="mh-guia" viewBox="0 0 200 300" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-                        <ellipse cx="100" cy="59" rx="27" ry="35" />
-                        <path d="M72 103 C52 113 43 137 38 165 L24 292 M128 103 C148 113 157 137 162 165 L176 292" />
-                        <path d="M39 229 Q100 247 161 229" />
+                    <svg class="mh-guia" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
+                        <ellipse cx="150" cy="88" rx="41" ry="53" />
+                        <path d="M111 143 C67 155 61 194 55 228 L34 389 M189 143 C233 155 239 194 245 228 L266 389" />
+                        <path d="M57 317 Q150 337 243 317" />
                     </svg>
                     <div class="mh-palco-dicas">
-                        <span>Afaste-se um pouco e enquadre do topo da cabeça até a cintura.</span>
-                        <small>Deixe os ombros e a cintura visíveis para um resultado mais fiel.</small>
+                        <span>Centralize o rosto no oval.</span>
+                        <small>Inclua o topo da cabeça, os ombros e a cintura.</small>
                     </div>
 
+                    @if(erroCamera is null)
+                    {
+                        <div class="mh-zoom" role="group" aria-label="Aproximação da câmera">
+                            @foreach(var nivel in new[]{1d,1.2d,1.5d})
+                            {
+                                <button type="button" aria-pressed="@(zoomFoto==nivel?"true":"false")"
+                                    @onclick="()=>AproximarFoto(nivel)">@nivel.ToString("0.#", PtBr)×</button>
+                            }
+                        </div>
+                    }
                     @if (erroCamera is not null)
                     {
                         <div class="mh-camera-erro" role="alert">
@@ -620,8 +641,17 @@
     private string? mensagemPix;
     private bool consultandoPix;
     [SupplyParameterFromQuery(Name="online")] public bool Online { get; set; }
+    [SupplyParameterFromQuery(Name="comprar")] public bool Comprar { get; set; }
+    [Inject] private NavigationManager NavegacaoExperience {get;set;}=default!;
+    private ContaExperience? contaOnline;
     private RegrasExperience regrasOnline=new();
     private PacoteExperience[] pacotesOnline=[];
+    private double zoomFoto=1;
+    private async Task AproximarFoto(double nivel)
+    {
+        await JS.InvokeVoidAsync("megaHairEspelho.definirZoom",nivel);
+        zoomFoto=nivel;
+    }
     private bool forcarNovaPix;
     private bool previaPixConfirmada;
     private decimal? precoPixConfirmado;
@@ -787,6 +817,20 @@
         if (firstRender)
         {
             await TokenStore.RestaurarAsync();
+            if(Online)
+            {
+                try
+                {
+                    carteiraPix=await JS.InvokeAsync<string>("megaHairResultado.carteiraPix");
+                    contaOnline=await Api.Experience<ContaExperience>("conta",carteiraPix);
+                    if(Comprar) await AbrirCreditosAsync(false);
+                }
+                catch(Exception)
+                {
+                    NavegacaoExperience.NavigateTo("/experience");
+                    return;
+                }
+            }
             StateHasChanged();
             selfRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("megaHairEspelho.registrarArquivo", "mh-arquivo", selfRef);
@@ -834,6 +878,7 @@
     private async Task IniciarCameraAsync()
     {
         cameraPronta = false;
+        await AproximarFoto(zoomFoto);
         var r = await JS.InvokeAsync<ResultadoCamera>("megaHairEspelho.iniciar", "mh-preview", "mh-video", cameraFrontal);
         if (!r.Ok)
         {
@@ -1180,6 +1225,11 @@
 
             etapa = Etapa.Resultado;
             IniciarComparador();
+            if(Online && carteiraPix!=null)
+            {
+                try { contaOnline=await Api.Experience<ContaExperience>("conta",carteiraPix); }
+                catch(Exception) { contaOnline=null; }
+            }
             if (string.IsNullOrWhiteSpace(TokenStore.Token))
             {
                 try { if(!Online) await JS.InvokeVoidAsync("megaHairResultado.guardarHistorico", resultado.Id.ToString(), resultado.FotoOriginalUrl, resultado.FotoResultadoUrl, $"{resultado.Comprimento} · {resultado.Cor}"); }
@@ -1296,6 +1346,7 @@
 
     private void VoltarDoPix()
     {
+        if(Online && foto==null) { NavegacaoExperience.NavigateTo("/experience"); return; }
         etapa = Etapa.Estilo;
         passoEstilo = 2;
         erro = null;
@@ -1330,6 +1381,8 @@
                 return;
             }
             pix = retorno;
+            if(Online && pix.Status=="approved")
+                contaOnline=await Api.Experience<ContaExperience>("conta",carteiraPix);
             if (pix?.Status is "approved" or "cancelled" or "rejected" or "refunded" or "charged_back")
             {
                 await JS.InvokeVoidAsync("megaHairResultado.pedidoPix", "");

@@ -3,6 +3,7 @@
 {
     <details class="mh-nota">
         <summary>Enviar meu resultado para a Tati e solicitar orçamento</summary>
+        <p>@Conta?.Nome · @Conta?.Whatsapp</p>
         <p>@Resultado.Comprimento · @Resultado.Cor · @Resultado.TipoCabelo · @Resultado.MetodoMegaHair</p>
         <div style="display:flex;gap:2%">
             <img width="49%" src="@Resultado.FotoOriginalUrl" alt="Foto original" />
@@ -22,6 +23,7 @@ else
 @code {
     [Parameter,EditorRequired] public SimulacaoResponse Resultado {get;set;}=default!;
     [Parameter,EditorRequired] public string Carteira {get;set;}="";
+    [Parameter] public ContaExperience? Conta {get;set;}
     [Parameter] public EventCallback AoEnviar {get;set;}
     private bool autorizado,ocupado;
     private Guid? protocolo;

@@ -304,6 +304,7 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+builder.Services.AddDataProtection();
 
 // ==========================================================
 // BUILD
@@ -340,6 +341,9 @@ builder.Services.AddRateLimiter(options =>
     });
 });
 builder.Services.AddScoped<ExperienceService>();
+builder.Services.AddScoped<PrecoMegaHairPro>();
+builder.Services.AddHttpClient("MegaHairProPreco",c=>c.Timeout=TimeSpan.FromSeconds(3))
+    .ConfigurePrimaryHttpMessageHandler(()=>new HttpClientHandler{AllowAutoRedirect=false,UseCookies=false});
 builder.Services.AddScoped<CreditosSimulacao>();
 builder.Services.AddHostedService<PixReconciliacao>();
 builder.Services.AddHostedService<ExperienceWorker>();
@@ -527,6 +531,17 @@ using (var scope = app.Services.CreateScope())
             "Verificando migrations do banco de dados.");
 
         db.Database.Migrate();
+        // Mesma conta da central de salões na instalação principal.
+        if (string.IsNullOrWhiteSpace(app.Configuration["Piloto:OperadorEmail"]) &&
+            string.IsNullOrWhiteSpace(app.Configuration["CadastroSalao:ChaveInicial"]))
+        {
+            var operador = app.Configuration["Saas:AdministradorEmail"];
+            if (string.IsNullOrWhiteSpace(operador)) operador = app.Configuration["Orcamento:AdministradorEmail"];
+            if (string.IsNullOrWhiteSpace(operador))
+                operador = db.Usuarios.OrderBy(u => u.CriadoEm).ThenBy(u => u.Id)
+                    .Select(u => u.Email).FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(operador)) app.Configuration["Piloto:OperadorEmail"] = operador;
+        }
 
         app.Logger.LogInformation(
             "Banco de dados atualizado com sucesso.");

@@ -5,9 +5,7 @@
 //   1. A foto que vai para a IA é SEMPRE a foto natural, sem efeitos.
 //      Os filtros existem só para a cliente se ver bonita no espelho e
 //      na confirmação; eles nunca alteram a cor real do cabelo enviada.
-//   2. O enquadramento é fixo em retrato 2:3. É o formato 1024x1536 que
-//      a OpenAI devolve; enviando a foto já em 2:3, "antes" e "depois"
-//      ficam com o mesmo enquadramento e o comparador alinha.
+//   2. A câmera usa o mesmo recorte 3:4 na tela, nas miniaturas e na foto salva.
 //   3. Filtros são calculados por pixel em <canvas>, de forma idêntica
 //      na pré-visualização e na captura. Não usamos ctx.filter (o Safari
 //      não suporta de forma confiável) nem WebGL (frágil em aparelhos
@@ -19,15 +17,12 @@
 (function () {
     'use strict';
 
-    // Formato vertical 9:16: preserva a altura da câmera e evita cortar o topo
-    // da cabeça ao converter a imagem do sensor para o enquadramento de captura.
-    const ASPECTO = 9 / 16;         // largura / altura do enquadramento
+    const ASPECTO = 3 / 4;
     const SAIDA_MAX_ALTURA = 1536;
-    // Resoluções da pré-visualização no mesmo formato 9:16 da captura final.
-    const NIVEIS = [[432, 768], [360, 640], [288, 512], [216, 384]];
+    const NIVEIS = [[576, 768], [480, 640], [384, 512], [288, 384]];
     const JANELA_QUADROS = 12;
     const LIMITE_MS_QUADRO = 38;
-    const MINI_W = 56;
+    const MINI_W = 75;
     const MINI_H = 100;
     const QUALIDADE_JPEG = 0.92;
     const FPS_MAX = 30;
@@ -127,15 +122,11 @@
         return c.getImageData(0, 0, w, h);
     }
 
-    // Retângulo de recorte 2:3 (cobrir) dentro de uma fonte de largura sw e altura sh.
-    function recorte23(sw, sh) {
-        const a = sw / sh;
-        if (a > ASPECTO) {
-            const w = sh * ASPECTO;
-            return { x: (sw - w) / 2, y: 0, w: w, h: sh };
-        }
-        const h = sw / ASPECTO;
-        return { x: 0, y: (sh - h) / 2, w: sw, h: h };
+    // Usa o centro do sensor. Ao girar o celular as dimensões do vídeo mudam.
+    function recorteCamera(sw, sh, zoom = 1) {
+        const h = Math.min(sh, sw / ASPECTO) / zoom;
+        const w = h * ASPECTO;
+        return { x: (sw - w) / 2, y: (sh - h) / 2, w, h };
     }
 
     function paraBlob(canvas, qualidade) {
@@ -166,6 +157,10 @@
         _ultimoQuadro: 0,
         _rodando: false,
         _nivel: 0,
+        _zoom: 1,
+        definirZoom(valor) {
+            if ([1, 1.2, 1.5].includes(valor)) this._zoom = valor;
+        },
         _tempos: [],
         _miniBase: document.createElement('canvas'),
         _filtro: 'natural',
@@ -231,18 +226,14 @@
             if (v.videoWidth === 0) { this._pararStream(); return { ok: false, codigo: 'erro' }; }
 
             const trilha = stream.getVideoTracks()[0];
-            try {
-                const cap = trilha?.getCapabilities?.();
-                if (cap?.zoom && Number.isFinite(cap.zoom.min))
-                    await trilha.applyConstraints({advanced:[{zoom:cap.zoom.min}]});
-            } catch (_) { /* zoom opcional */ }
+            // Respeita a lente padrão. O zoom mínimo pode selecionar a ultrawide.
             const ajustes = trilha && trilha.getSettings ? trilha.getSettings() : {};
             // Selfie é exibida espelhada (como um espelho de verdade); a foto salva NÃO é espelhada.
             this._espelhar = frontal && ajustes.facingMode !== 'environment';
             this._nivel = 0;
             this._tempos = [];
             this._canvas.height = NIVEIS[0][1];
-            this._canvas.width = Math.max(1, Math.round(this._canvas.height * v.videoWidth / v.videoHeight));
+            this._canvas.width = NIVEIS[0][0];
             this._canvas.classList.toggle('mh-espelhado', this._espelhar);
             this._ctx = this._canvas.getContext('2d', { willReadFrequently: true });
 
@@ -330,16 +321,17 @@
             if (media > LIMITE_MS_QUADRO && this._nivel < NIVEIS.length - 1) {
                 this._nivel++;
                 this._canvas.height = NIVEIS[this._nivel][1];
-                this._canvas.width = Math.max(1, Math.round(this._canvas.height * this._video.videoWidth / this._video.videoHeight));
+                this._canvas.width = NIVEIS[this._nivel][0];
                 console.info('[Espelho] Qualidade da pré-visualização reduzida para ' + NIVEIS[this._nivel].join('x') + ' (' + Math.round(media) + ' ms/quadro).');
             }
         },
 
-        // Desenha o quadro do vídeo, já recortado em 2:3, aplicando o filtro.
+        // Desenha o quadro do vídeo, já recortado em 3:4, aplicando o filtro.
         _desenharQuadro(fonte, ctx, canvas, filtroId, k) {
             const sw = fonte.videoWidth || fonte.width;
             const sh = fonte.videoHeight || fonte.height;
-            ctx.drawImage(fonte, 0, 0, sw, sh, 0, 0, canvas.width, canvas.height);
+            const r = recorteCamera(sw, sh, this._zoom);
+            ctx.drawImage(fonte, r.x, r.y, r.w, r.h, 0, 0, canvas.width, canvas.height);
             this._filtrarCanvas(canvas, ctx, filtroId, k);
         },
 
@@ -358,7 +350,7 @@
         _desenharMiniaturas() {
             const v = this._video;
             if (!v || v.readyState < 2 || v.videoWidth === 0) return;
-            const r = recorte23(v.videoWidth, v.videoHeight);
+            const r = recorteCamera(v.videoWidth, v.videoHeight, this._zoom);
             const base = this._miniBase;
             if (base.width !== MINI_W * 2) { base.width = MINI_W * 2; base.height = MINI_H * 2; }
             base.getContext('2d').drawImage(v, r.x, r.y, r.w, r.h, 0, 0, base.width, base.height);
@@ -377,13 +369,13 @@
          */
         async capturar() {
             const v = this._video;
-            if (!v || v.videoWidth === 0) return { ok: false, codigo: 'erro' };
+            if (!v || !v.videoWidth || !v.videoHeight || v.readyState < 2) return { ok: false, codigo: 'erro' };
             // Pausa o laço da pré-visualização: a captura em resolução total usa a thread inteira.
             const estavaRodando = this._rodando;
             this._rodando = false;
             cancelAnimationFrame(this._raf);
             try {
-                const r = {x:0,y:0,w:v.videoWidth,h:v.videoHeight};
+                const r = recorteCamera(v.videoWidth, v.videoHeight, this._zoom);
                 const escala = Math.min(1, SAIDA_MAX_ALTURA / Math.max(r.w,r.h));
                 const w = Math.round(r.w * escala), h = Math.round(r.h * escala);
 
@@ -443,7 +435,7 @@
 
         /**
          * Normaliza uma foto da galeria: aplica a rotação do EXIF (o <img>
-         * já a aplica), reduz e enquadra em 2:3, e salva como JPEG.
+         * já a aplica), reduz sem recortar a galeria, e salva como JPEG.
          */
         async processarArquivo(arquivo) {
             if (!arquivo.type || !/^image\/(jpeg|png|webp|heic|heif)$/i.test(arquivo.type)) {
@@ -526,7 +518,7 @@
         liberar() { this._pararStream(); this._liberarUrls(); },
 
         // Exposto para testes automatizados.
-        _teste: { aplicarFiltro: aplicarFiltro, recorte23: recorte23, FILTROS: FILTROS, ehPele: ehPele }
+        _teste: { aplicarFiltro: aplicarFiltro, recorteCamera, recorte23: recorteCamera, FILTROS: FILTROS, ehPele: ehPele }
     };
 
     // Se a aba ficar oculta, solta a câmera (economiza bateria e apaga a luz).

@@ -120,6 +120,10 @@ public class SimulacoesController : ControllerBase
         if (!ImageFormatHelper.EhImagemValida(bytes, file.FileName, out var extensao))
             return BadRequest("Use uma foto em JPG, PNG ou WEBP.");
 
+        var privada=FotoPrivada.Preparar(bytes);
+        if(privada is null) return BadRequest("Use uma foto estática válida de até 16 megapixels.");
+        bytes=privada;
+        extensao=".png";
         var uploadsFolder = Path.Combine(_env.ContentRootPath, "wwwroot", "uploads");
         Directory.CreateDirectory(uploadsFolder);
 
@@ -284,6 +288,10 @@ public class SimulacoesController : ControllerBase
                 // _imageService.PipelineKontextAsync(...) (flux-kontext-pro, modelo pago
                 // no Replicate) cujo resultado nunca era usado — toda simulação pagava
                 // por uma predição descartada. Removida.
+                var profissional=equipe ? User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                    ?? User.Identity?.Name ?? "equipe" : null;
+                if(!await Experience.AutorizarGeracao(profissional,ajustes.CustoIa,ct))
+                    return StatusCode(429,new {erro="Limite diário atingido. Fale com o salão."});
                 await painel.RegistrarAsync(equipe ? "equipe" : "publico", Guid.NewGuid(), ajustes.CustoIa, ct);
                 resultado = await _imageService.GerarSimulacaoAsync(
                     new SimulacaoRequest

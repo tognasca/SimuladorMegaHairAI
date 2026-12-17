@@ -57,8 +57,10 @@ public sealed class CreditosController(
         var oferta = await painel.LerAsync(ct);
         var pacote = dados.Pacote.HasValue ? (await experience.Pacotes(ct)).SingleOrDefault(p=>p.Codigo==dados.Pacote && p.Ativo) : null;
         if(pedido is null && dados.Pacote.HasValue && pacote is null) return Conflict();
-        var preco = pedido?.Valor ?? pacote?.Preco ?? oferta.Preco;
+        var preco = pedido?.Valor ?? (pacote is null ? oferta.Preco :
+            ExperienceService.Preco(pacote.Preco,await experience.Percentual(carteira,ct)));
         var quantidade = pedido?.Creditos ?? pacote?.Quantidade ?? oferta.Quantidade;
+        if(pedido==null && preco<experience.PrecoMinimo(oferta.CustoIa*quantidade)) return Conflict(new {preco,quantidade});
         if (preco != dados.PrecoConfirmado || quantidade != dados.QuantidadeConfirmada)
             return Conflict(new { preco, quantidade });
         pedido ??= await creditos.PedidoAsync(dados.PedidoId, carteira, criar: true, ct, dados.Pacote);
@@ -118,12 +120,16 @@ public sealed class CreditosController(
         var pedido = await creditos.PedidoAsync(id, carteira, criar: false, ct);
         if (pedido?.Pagamento is null) return NotFound();
         Response.Headers.CacheControl = "no-store";
+        if (pedido.Estado is "refunded" or "charged_back" or "cancelled" or "rejected")
+            return Ok(new {status=pedido.Estado});
         if (local && !pedido.Liberado) return NoContent();
         return await Consultar(pedido, ct);
     }
 
     private async Task<IActionResult> Consultar(CreditosSimulacao.PedidoPix pedido, CancellationToken ct)
     {
+        if (pedido.Estado is "refunded" or "charged_back" or "cancelled" or "rejected")
+            return Ok(new {status=pedido.Estado});
         if (pedido.Liberado) return Ok(new { status = "approved", preco = pedido.Valor, quantidade = pedido.Creditos });
         if (!await creditos.AutorizarConsulta(pedido.Id,ct)) return NoContent();
         using var req = new HttpRequestMessage(HttpMethod.Get, $"v1/payments/{pedido.Pagamento}");

@@ -4,7 +4,7 @@ using SimuladorMegaHair.Infrastructure.Data;
 
 namespace SimuladorMegaHair.Api.Services;
 
-public sealed class OrcamentoLocal(AppDbContext db, IConfiguration config)
+public sealed class OrcamentoLocal(AppDbContext db, IConfiguration config, PrecoMegaHairPro? remoto=null)
 {
     private static readonly JsonSerializerOptions JsonWeb = new(JsonSerializerDefaults.Web);
     public bool Sincronizado => !string.IsNullOrWhiteSpace(config["Orcamento:ChaveSincronizacao"]);
@@ -55,12 +55,14 @@ public sealed class OrcamentoLocal(AppDbContext db, IConfiguration config)
         IReadOnlyDictionary<string, int>? extras, CancellationToken ct)
     {
         var tabela = (await LerAsync(ct)).Tabela;
-        return new(tabela.MostrarAntes, tabela.MostrarAntes ? Calcular(tabela, metodo, gramas, origem, extras) : null);
+        return new(tabela.MostrarAntes, tabela.MostrarAntes ? remoto?.Ativo==true
+            ? await remoto.Consultar(metodo,gramas,origem,extras,ct) : Calcular(tabela, metodo, gramas, origem, extras) : null);
     }
 
     public async Task<decimal?> ConsultarAsync(string metodo, decimal? gramas, string? origem,
         IReadOnlyDictionary<string, int>? extras, CancellationToken ct) =>
-        Calcular((await LerAsync(ct)).Tabela, metodo, gramas, origem, extras);
+        remoto?.Ativo==true ? await remoto.Consultar(metodo,gramas,origem,extras,ct)
+            : Calcular((await LerAsync(ct)).Tabela, metodo, gramas, origem, extras);
 
     private static decimal? Calcular(Tabela tabela, string metodo, decimal? gramas, string? origem,
         IReadOnlyDictionary<string, int>? extras)

@@ -23,6 +23,7 @@ public sealed class ExperienceWorker(IServiceScopeFactory scopes, IWebHostEnviro
                 await using var scope=scopes.CreateAsyncScope();
                 var db=scope.ServiceProvider.GetRequiredService<AppDbContext>();
                 var salao=scope.ServiceProvider.GetRequiredService<ExperienceService>().Salao;
+                await db.Database.ExecuteSqlRawAsync("DELETE FROM experience_recuperacao WHERE expira<=now()",ct);
                 await Limpar(db,salao,env.ContentRootPath,ct);
                 await Notificar(db,salao,ct);
             }

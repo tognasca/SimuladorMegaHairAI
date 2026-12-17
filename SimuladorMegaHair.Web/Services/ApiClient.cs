@@ -202,7 +202,7 @@ public partial class ApiClient
         if (resposta.StatusCode == HttpStatusCode.Conflict)
         {
             var nova = await resposta.Content.ReadFromJsonAsync<OfertaPix>(cancellationToken: ct);
-            if (nova is not null) throw new OfertaPixAlteradaException(nova with { Ativo = true });
+            if (nova is not null) throw new OfertaPixAlteradaException(nova with { Ativo = true, Pacote=oferta?.Pacote });
         }
         resposta.EnsureSuccessStatusCode();
         if (resposta.StatusCode == HttpStatusCode.NoContent) return null;

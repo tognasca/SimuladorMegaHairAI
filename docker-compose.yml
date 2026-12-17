@@ -37,6 +37,15 @@ services:
       MercadoPago__WebhookSecret: ${MERCADOPAGO_WEBHOOK_SECRET:-}
       MercadoPago__CollectorId: ${MERCADOPAGO_COLLECTOR_ID:-}
       Piloto__OperadorEmail: ${PILOTO_OPERADOR_EMAIL:-}
+      MegaHairPro__ConsultarPreco: ${MEGAHAIRPRO_CONSULTAR_PRECO:-false}
+      MegaHairPro__BaseUrl: ${MEGAHAIRPRO_BASE_URL:-}
+      Experience__DestinoEventos: ${EXPERIENCE_DESTINO_EVENTOS:-}
+      Experience__ChaveEventos: ${EXPERIENCE_CHAVE_EVENTOS:-}
+      Experience__LimiteProfissional: ${EXPERIENCE_LIMITE_PROFISSIONAL:-0}
+      Experience__LimiteSalao: ${EXPERIENCE_LIMITE_SALAO:-0}
+      Experience__TetoDiario: ${EXPERIENCE_TETO_DIARIO:-0}
+      Experience__TaxaPercentual: ${EXPERIENCE_TAXA_PERCENTUAL:-0}
+      Experience__MargemMinima: ${EXPERIENCE_MARGEM_MINIMA:-0}
       Creditos__Ativo: ${CREDITOS_ATIVO:-false}
       Orcamento__ChaveSincronizacao: ${Orcamento__ChaveSincronizacao:-}
       AllowedOrigins__0: http://localhost:5180
