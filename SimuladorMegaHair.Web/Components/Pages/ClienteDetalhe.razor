@@ -1,6 +1,7 @@
 @page "/clientes/{Id:guid}"
 @rendermode InteractiveServer
 @inject ApiClient Api
+@inject AuthTokenStore TokenStore
 @inject NavigationManager Nav
 <PageTitle>@(cliente?.Nome ?? "Cliente")</PageTitle>
 
@@ -96,8 +97,10 @@
     private string editTelefone = string.Empty;
     private string editEmail = string.Empty;
 
-    protected override async Task OnInitializedAsync()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (!firstRender) return;
+        await TokenStore.RestaurarAsync();
         try
         {
             cliente = await Api.ObterClienteAsync(Id);
@@ -115,6 +118,7 @@
         finally
         {
             carregando = false;
+            StateHasChanged();
         }
     }
 
