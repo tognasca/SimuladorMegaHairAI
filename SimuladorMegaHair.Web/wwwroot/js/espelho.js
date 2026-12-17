@@ -203,7 +203,7 @@
 
             const facing = frontal ? 'user' : 'environment';
             const tentativas = [
-                { video: { facingMode: { ideal: facing }, width: { ideal: 1080 }, height: { ideal: 1920 } }, audio: false },
+                { video: { facingMode: { ideal: facing }, width: { ideal: 1440 }, height: { ideal: 1920 }, resizeMode: { ideal: 'none' } }, audio: false },
                 { video: { facingMode: { ideal: facing } }, audio: false },
                 { video: true, audio: false }
             ];
@@ -231,13 +231,18 @@
             if (v.videoWidth === 0) { this._pararStream(); return { ok: false, codigo: 'erro' }; }
 
             const trilha = stream.getVideoTracks()[0];
+            try {
+                const cap = trilha?.getCapabilities?.();
+                if (cap?.zoom && Number.isFinite(cap.zoom.min))
+                    await trilha.applyConstraints({advanced:[{zoom:cap.zoom.min}]});
+            } catch (_) { /* zoom opcional */ }
             const ajustes = trilha && trilha.getSettings ? trilha.getSettings() : {};
             // Selfie é exibida espelhada (como um espelho de verdade); a foto salva NÃO é espelhada.
             this._espelhar = frontal && ajustes.facingMode !== 'environment';
             this._nivel = 0;
             this._tempos = [];
-            this._canvas.width = NIVEIS[0][0];
             this._canvas.height = NIVEIS[0][1];
+            this._canvas.width = Math.max(1, Math.round(this._canvas.height * v.videoWidth / v.videoHeight));
             this._canvas.classList.toggle('mh-espelhado', this._espelhar);
             this._ctx = this._canvas.getContext('2d', { willReadFrequently: true });
 
@@ -324,8 +329,8 @@
             this._tempos = [];
             if (media > LIMITE_MS_QUADRO && this._nivel < NIVEIS.length - 1) {
                 this._nivel++;
-                this._canvas.width = NIVEIS[this._nivel][0];
                 this._canvas.height = NIVEIS[this._nivel][1];
+                this._canvas.width = Math.max(1, Math.round(this._canvas.height * this._video.videoWidth / this._video.videoHeight));
                 console.info('[Espelho] Qualidade da pré-visualização reduzida para ' + NIVEIS[this._nivel].join('x') + ' (' + Math.round(media) + ' ms/quadro).');
             }
         },
@@ -334,8 +339,7 @@
         _desenharQuadro(fonte, ctx, canvas, filtroId, k) {
             const sw = fonte.videoWidth || fonte.width;
             const sh = fonte.videoHeight || fonte.height;
-            const r = recorte23(sw, sh);
-            ctx.drawImage(fonte, r.x, r.y, r.w, r.h, 0, 0, canvas.width, canvas.height);
+            ctx.drawImage(fonte, 0, 0, sw, sh, 0, 0, canvas.width, canvas.height);
             this._filtrarCanvas(canvas, ctx, filtroId, k);
         },
 
@@ -379,8 +383,8 @@
             this._rodando = false;
             cancelAnimationFrame(this._raf);
             try {
-                const r = recorte23(v.videoWidth, v.videoHeight);
-                const escala = Math.min(1, SAIDA_MAX_ALTURA / r.h);
+                const r = {x:0,y:0,w:v.videoWidth,h:v.videoHeight};
+                const escala = Math.min(1, SAIDA_MAX_ALTURA / Math.max(r.w,r.h));
                 const w = Math.round(r.w * escala), h = Math.round(r.h * escala);
 
                 const natural = document.createElement('canvas');
@@ -456,9 +460,9 @@
 
                 const sw = img.naturalWidth, sh = img.naturalHeight;
                 if (!sw || !sh) return { ok: false, codigo: 'formato' };
-                const r = recorte23(sw, sh);
+                const r = {x:0,y:0,w:sw,h:sh};
                 const perda = 1 - (r.w * r.h) / (sw * sh);
-                const escala = Math.min(1, SAIDA_MAX_ALTURA / r.h);
+                const escala = Math.min(1, SAIDA_MAX_ALTURA / Math.max(r.w,r.h));
                 const w = Math.round(r.w * escala), h = Math.round(r.h * escala);
 
                 const c = document.createElement('canvas');

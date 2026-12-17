@@ -55,15 +55,14 @@
             const [okA, okD] = await Promise.all([esperarImagem(antes), esperarImagem(depois)]);
             if (!okA || !okD || document.getElementById(wrapId) !== wrap) return { ok: false };
 
-            // O quadro tem a proporção do "antes". Se o "depois" tiver outra proporção
-            // (não deveria, a foto é enviada em 2:3), as duas imagens usam object-fit:contain
-            // e NADA é esticado — apenas avisamos no console.
+            // Use the generated frame as reference, preserving the complete result.
+            // The original fills the same frame without stretching or cropping the crown.
             const arA = antes.naturalWidth / antes.naturalHeight;
             const arD = depois.naturalWidth / depois.naturalHeight;
-            wrap.style.setProperty('--ar', String(arA));
-            const desalinhado = Math.abs(arA - arD) / arA > 0.02;
+            wrap.style.setProperty('--ar', String(arD));
+            const desalinhado = Math.abs(arA - arD) / arD > 0.02;
             wrap.classList.toggle('mh-comp-desalinhado', desalinhado);
-            if (desalinhado) console.warn('[Resultado] Proporções diferentes: antes=' + arA.toFixed(3) + ' depois=' + arD.toFixed(3));
+            if (desalinhado) console.info('[Resultado] Quadro normalizado: antes=' + arA.toFixed(3) + ' depois=' + arD.toFixed(3));
 
             const botoesModo = [...wrap.querySelectorAll('[data-modo]')];
             let visualizacao = 'comparar';
@@ -279,6 +278,47 @@
 
         destruirComparador() {
             if (this._ativo) { this._ativo.destruir(); this._ativo = null; }
+        },
+
+        async bancoHistorico() {
+            return await new Promise((resolve, reject) => {
+                const req = indexedDB.open('tati-historico-privado', 1);
+                req.onupgradeneeded = () => req.result.createObjectStore('simulacoes', {keyPath:'id'});
+                req.onsuccess = () => resolve(req.result);
+                req.onerror = () => reject(req.error);
+            });
+        },
+        async guardarHistorico(id, antes, depois, descricao) {
+            const fotos = await Promise.all([antes, depois].map(async url => {
+                const r = await fetch(url, {cache:'no-store'});
+                if (!r.ok) throw new Error('Foto indisponível');
+                return await r.blob();
+            }));
+            const db = await this.bancoHistorico();
+            try {
+                await new Promise((resolve,reject) => {
+                    const tx = db.transaction('simulacoes','readwrite');
+                    tx.objectStore('simulacoes').put({id, antes:fotos[0], depois:fotos[1], descricao, data:Date.now()});
+                    tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+                });
+            } finally { db.close(); }
+        },
+        async listarHistoricoLocal() {
+            const db = await this.bancoHistorico();
+            try {
+                const itens = await new Promise((resolve,reject) => {
+                    const r = db.transaction('simulacoes').objectStore('simulacoes').getAll();
+                    r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error);
+                });
+                return itens.sort((a,b)=>b.data-a.data).map(x=>({id:x.id, descricao:x.descricao, antes:URL.createObjectURL(x.antes), depois:URL.createObjectURL(x.depois)}));
+            } finally { db.close(); }
+        },
+        async limparHistoricoLocal() {
+            const db = await this.bancoHistorico();
+            try { await new Promise((resolve,reject)=>{
+                const tx=db.transaction('simulacoes','readwrite'); tx.objectStore('simulacoes').clear();
+                tx.oncomplete=resolve; tx.onerror=()=>reject(tx.error); tx.onabort=()=>reject(tx.error);
+            }); } finally {db.close();}
         },
 
         carteiraPix() {
