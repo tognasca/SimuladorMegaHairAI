@@ -2,11 +2,11 @@
 @rendermode InteractiveServer
 @inject ApiClient Api
 @inject AuthTokenStore TokenStore
-<PageTitle>Painel do piloto</PageTitle>
+<PageTitle>Pagamentos e vendas</PageTitle>
 
 <div class="mh-app">
     <section class="mh-tela">
-        <h1 class="mh-titulo">Painel do piloto</h1>
+        <h1 class="mh-titulo">@(Configurar ? "Configurações do simulador" : "Pagamentos e vendas")</h1>
         <a class="mh-link" href="/comercial">Atendimentos online e envio automático de orçamento</a>
         @if (acessoRestrito)
         {
@@ -20,13 +20,12 @@
         @if (estado is { } atual)
         {
             var numeros = atual.Indicadores;
-            <a class="mh-link" href="/historico">Histórico de simulações</a>
-            <a class="mh-link" href="/admin/saloes">Gerenciar salões</a>
+            @if (!Configurar)
+            {
             <div class="table-responsive">
                 <table class="table">
                     <caption>Indicadores do simulador</caption>
                     <tbody>
-                        <tr><th scope="row">Tentativas gratuitas hoje</th><td>@numeros.GratuitasHoje</td></tr>
                         <tr><th scope="row">Pix confirmados · total</th><td>@numeros.PacotesLiberados</td></tr>
                         <tr><th scope="row">Recebido via Pix · após estornos</th><td>@Reais(numeros.ReceitaPix)</td></tr>
                         <tr><th scope="row">Créditos disponíveis nas carteiras</th><td>@numeros.CreditosDisponiveis</td></tr>
@@ -36,19 +35,18 @@
                     </tbody>
                 </table>
             </div>
+            }
             @if (!atual.CreditosAtivos)
             {
                 <p class="mh-nota">O fluxo Pix está desativado na configuração da API.</p>
             }
             <a class="mh-link" href="/configurar-orcamento">Configurar tabela de orçamento</a>
-            <h2 class="mh-titulo mh-titulo-menor">Configuração</h2>
+            @if (!Configurar) { <h2 class="mh-titulo mh-titulo-menor">Configurações do simulador</h2> }
             <fieldset disabled="@ocupado">
                 <div class="form-check form-switch">
                     <input id="piloto-publico" class="form-check-input" type="checkbox" @bind="atual.Configuracao.PublicoAtivo" />
                     <label for="piloto-publico">Permitir novas gerações públicas</label>
                 </div>
-                <label for="piloto-teto">Teto diário de tentativas gratuitas</label>
-                <input id="piloto-teto" class="form-control" type="number" min="0" max="10000" @bind="atual.Configuracao.LimiteDiario" />
                 <label for="piloto-preco">Preço do pacote (R$)</label>
                 <input id="piloto-preco" class="form-control" type="number" step="0.01" min="1" max="1000" @bind="atual.Configuracao.Preco" />
                 <label for="piloto-creditos">Créditos por pacote</label>
@@ -69,6 +67,7 @@
 </div>
 
 @code {
+    [SupplyParameterFromQuery(Name="configurar")] public bool Configurar {get;set;}
     private ApiClient.EstadoPiloto? estado;
     private string? mensagem;
     private bool ocupado;

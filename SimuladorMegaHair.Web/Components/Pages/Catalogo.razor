@@ -82,7 +82,7 @@
         </div>
     }
 
-    @if (Auth.EstaAutenticado)
+    @if ((!Online && Auth.EstaAutenticado))
     {
         <section style="margin-top:28px; padding-top:24px; border-top:1px solid var(--border-soft);">
             <div style="margin-bottom:14px;">
@@ -156,6 +156,7 @@
 </div>
 
 @code {
+    [SupplyParameterFromQuery(Name="online")] public bool Online { get; set; }
     private bool carregando;
     private string? erro;
     private string filtroCor = string.Empty;
@@ -181,7 +182,7 @@
         // O histórico é mostrado somente quando há sessão autenticada no salão.
         // Não altera o catálogo público nem dispara qualquer geração de IA.
         await Auth.RestaurarAsync();
-        if (Auth.EstaAutenticado)
+        if ((!Online && Auth.EstaAutenticado))
             await CarregarHistoricoAsync();
     }
 
@@ -267,6 +268,6 @@
                   $"&cor={Uri.EscapeDataString(item.Cor)}" +
                   $"&tipo={Uri.EscapeDataString(item.TipoCabelo)}" +
                   $"&metodo={Uri.EscapeDataString(item.MetodoMegaHair)}";
-        Nav.NavigateTo(Auth.EstaAutenticado ? url : url + "&online=true");
+        Nav.NavigateTo((!Online && Auth.EstaAutenticado) ? url : url + "&online=true");
     }
 }

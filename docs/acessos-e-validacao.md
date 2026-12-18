@@ -1,5 +1,7 @@
 # Distribuição e verificação dos acessos
 
+Compartilhe apenas o endereço inicial do simulador. A cliente escolhe “Quero experimentar meu novo visual”. A equipe escolhe “Acesso profissional” para entrar ou retomar o painel. No login, “Trabalho em outro salão” abre a busca de unidades. A gestão da rede fica em “Administração da rede” para contas autorizadas. A tabela abaixo preserva os endereços para suporte e campanhas.
+
 | Público | Endereço | Uso |
 | --- | --- | --- |
 | Cliente | /experience | Identificação, saldo, Pix, fotos, recuperação e orçamento |
@@ -24,4 +26,4 @@ A página inicial e os atalhos do aplicativo encaminham a cliente para o fluxo o
 
 ## Publicação e retorno
 
-Nenhuma migração nova nesta revisão. A base anterior é c8e9f6c. Antes da publicação, conferir as referências das imagens, as variáveis do Compose e o banco. As imagens testadas usam a etiqueta areas. Publicar API e depois Web com docker compose up -d --no-deps --no-build, usando o mesmo projeto e arquivo de ambiente de produção. Conferir os volumes, as respostas HTTP e a autenticação. Para retornar, marcar novamente as imagens simulador-experience-api:saldo e simulador-experience-web:saldo com as etiquetas do projeto e recriar somente os dois serviços. Preservar o PostgreSQL e os volumes.
+Nenhuma migração nova nesta revisão. A versão anterior é aaeb10c. Antes da publicação, conferir as referências das imagens, as variáveis do Compose e o banco. Nesta revisão visual, a API permanece na versão anterior. Publicar apenas a Web com a etiqueta entrada2 com docker compose up -d --no-deps --no-build, usando o mesmo projeto e arquivo de ambiente de produção. Conferir os volumes, as respostas HTTP e a autenticação. Para retornar, marcar novamente a imagem simulador-experience-web:areas-final com a etiqueta simuladormegahairai-web:latest e recriar somente a Web. Preservar o PostgreSQL e os volumes.

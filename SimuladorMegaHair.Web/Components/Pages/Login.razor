@@ -5,7 +5,7 @@
 @inject AuthTokenStore TokenStore
 @inject NavigationManager Nav
 
-<PageTitle>Entrar — Mega Hair AI</PageTitle>
+<PageTitle>Acesso profissional | Tati Mega Hair</PageTitle>
 
 <div class="tat-login-card">
     <a class="tat-wordmark login-brand-lockup" href="/" aria-label="Tati Mega Hair início">
@@ -13,19 +13,19 @@
         <span class="tat-logo-sub">S I M U L A D O R</span>
     </a>
 
-    <h2 style="text-align:center; letter-spacing:3px; font-size:18px; margin-top:24px;">ENTRAR</h2>
+    <h2 style="text-align:center; letter-spacing:3px; font-size:18px; margin-top:24px;">Acesso profissional</h2>
 
     <EditForm Model="modelo" OnValidSubmit="EntrarAsync">
         <div style="display:flex; flex-direction:column; gap:14px; margin-top:16px;">
             <div>
-                <label style="font-size:11px; letter-spacing:2px; color:var(--text-secondary);">E-MAIL</label>
-                <InputText @bind-Value="modelo.Email" type="email" required
+                <label for="email-login" style="font-size:11px; letter-spacing:2px; color:var(--text-secondary);">E-MAIL</label>
+                <InputText @bind-Value="modelo.Email" id="email-login" autocomplete="username" type="email" required
                            style="width:100%; padding:12px; border-radius:8px; background:var(--input); color:var(--text-primary); border:1px solid var(--border-soft);" />
             </div>
 
             <div>
-                <label style="font-size:11px; letter-spacing:2px; color:var(--text-secondary);">SENHA</label>
-                <InputText @bind-Value="modelo.Senha" type="password" required
+                <label for="senha-login" style="font-size:11px; letter-spacing:2px; color:var(--text-secondary);">SENHA</label>
+                <InputText @bind-Value="modelo.Senha" id="senha-login" autocomplete="current-password" type="password" required
                            style="width:100%; padding:12px; border-radius:8px; background:var(--input); color:var(--text-primary); border:1px solid var(--border-soft);" />
             </div>
 
@@ -39,6 +39,7 @@
             </button>
         </div>
     </EditForm>
+    <a class="porta-equipe" href="/parceiros">Trabalho em outro salão</a>
 </div>
 
 @code {

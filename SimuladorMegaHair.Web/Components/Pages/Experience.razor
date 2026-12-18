@@ -60,13 +60,17 @@
                 <small>Os créditos pagos valem por 30 dias.</small>
             }
         }
+        <details><summary>Outras opções</summary>
+            <a class="mh-link" href="/catalogo?online=true">Galeria de estilos</a>
+            <a class="mh-link" href="/meu-historico">Histórico deste aparelho</a>
+        </details>
         <details><summary>Acessar em outro aparelho</summary>
             <p>O código é de uso único e vale por 10 minutos. Quem tiver o código poderá acessar as fotos e o saldo. Não compartilhe.</p>
             <button class="mh-link" disabled="@ocupado" @onclick="GerarCodigo">Gerar código temporário</button>
             @if(temporario!=null){ <input aria-label="Código de recuperação" class="form-control" readonly value="@temporario" /> }
         </details>
         <h2>Meus resultados</h2>
-        <button class="mh-link" disabled="@ocupado" @onclick="Atualizar">Atualizar orçamentos</button>
+        @if(historico.Length>0) { <button class="mh-link" disabled="@ocupado" @onclick="Atualizar">Atualizar orçamentos</button> }
         @if(historico.Length==0) { <p>Você ainda não tem fotos disponíveis.</p> }
         @foreach(var h in historico)
         {

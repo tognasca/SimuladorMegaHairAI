@@ -2,41 +2,48 @@
 @inject ApiClient Api
 @inject AuthTokenStore Auth
 @inject NavigationManager Nav
-<PageTitle>Área da equipe | Simulador</PageTitle>
-<div class="mh-app"><section class="mh-tela entradas">
-    <span class="tat-page-eyebrow">ATENDIMENTO PROFISSIONAL</span>
-    <h1 class="mh-titulo">Área da equipe</h1>
+<PageTitle>Meu painel | Tati Mega Hair</PageTitle>
+<div class="mh-app"><section class="mh-tela entradas painel-unico">
     @if(!pronto) { <p role="status">Verificando acesso…</p> }
     else if(acessos is null)
     {
-        <p>Use a conta profissional desta unidade para atender clientes e consultar os registros do salão.</p>
-        <a class="mh-btn mh-btn-primario" href="/login?retorno=/equipe">Entrar na equipe</a>
-        <a class="mh-link" href="/parceiros">Trabalho em outro salão</a>
-        <a class="mh-link" href="/experience">Sou cliente</a>
+        <p role="alert">Não foi possível abrir seu painel. Entre novamente para continuar.</p>
+        <a class="mh-btn mh-btn-primario" href="/login?retorno=/equipe">Entrar novamente</a>
     }
     else
     {
-        <h2>Atendimento presencial</h2>
-        <nav aria-label="Atendimento presencial">
-            <a href="/captura">Abrir câmera <small>Simular ou parear a TV</small></a>
-            <a href="/clientes">Clientes <small>Buscar cadastro e iniciar atendimento</small></a>
-            <a href="/historico">Histórico <small>Rever simulações do salão</small></a>
-            <a href="/salao-tv.html">Tela da TV <small>Exibir código de pareamento</small></a>
+        <div class="cabecalho-equipe">
+            <h1 class="mh-titulo">Meu painel</h1>
+            <button type="button" class="mh-link" @onclick="Sair">Sair da equipe</button>
+        </div>
+        <a href="/captura" class="mh-btn mh-btn-primario">Novo atendimento presencial</a>
+        <nav aria-label="Atendimento">
+            <a href="/clientes">Clientes<small>Buscar ou cadastrar</small></a>
+            <a href="/historico">Histórico<small>Rever simulações do salão</small></a>
+            @if(acessos.Comercial)
+            {
+                <a href="/comercial">Orçamentos<small>Pedidos, convites e envio automático</small></a>
+                <a href="/painel-piloto">Pagamentos e vendas<small>Pix, créditos e indicadores</small></a>
+            }
+            <a href="/salao-tv.html" target="_blank" rel="noopener">Espelhar na TV<small>Exibir o código em outra tela</small></a>
+            @if(acessos.Tabela) { <a href="/configurar-orcamento">Tabela de preços<small>Valores dos serviços</small></a> }
         </nav>
-        @if(acessos.Comercial || acessos.Tabela || acessos.Saloes)
-        {
-            <h2>Gestão</h2>
-            <nav aria-label="Gestão">
-                @if(acessos.Comercial)
-                {
-                    <a href="/comercial">Central comercial <small>Convites, pedidos e orçamento automático</small></a>
-                    <a href="/painel-piloto">Painel do salão <small>Indicadores e configurações</small></a>
-                }
-                @if(acessos.Tabela) { <a href="/configurar-orcamento">Tabela de preços <small>Configurar valores do orçamento</small></a> }
-                @if(acessos.Saloes) { <a href="/admin/saloes">Salões parceiros <small>Cadastros e links de acesso</small></a> }
+        <details>
+            <summary>Mais opções</summary>
+            <nav aria-label="Mais opções">
+                <a href="/catalogo">Galeria de estilos</a>
+                @if(acessos.Comercial) { <a href="/painel-piloto?configurar=true">Configurações do simulador</a> }
             </nav>
+        </details>
+        @if(acessos.Saloes)
+        {
+            <details>
+                <summary>Administração da rede</summary>
+                <nav aria-label="Administração da rede">
+                    <a href="/admin/saloes">Gerenciar salões<small>Cadastros e links de acesso</small></a>
+                </nav>
+            </details>
         }
-        <button type="button" class="mh-link" @onclick="Sair">Sair da equipe</button>
     }
 </section></div>
 @code {
@@ -45,7 +52,15 @@
     protected override async Task OnAfterRenderAsync(bool first)
     {
         if(!first) return;
-        try { if(await Auth.RestaurarAsync()) acessos=await Api.AcessosAsync(); }
+        try
+        {
+            if(!await Auth.RestaurarAsync())
+            {
+                Nav.NavigateTo("/login?retorno=/equipe", replace:true);
+                return;
+            }
+            acessos=await Api.AcessosAsync();
+        }
         catch(HttpRequestException) { acessos=null; }
         catch(OperationCanceledException) { acessos=null; }
         pronto=true;
