@@ -30,6 +30,36 @@ public sealed class SaloesController(AppDbContext db, IConfiguration config) : C
 
     public sealed record Lista(CadastroSalao[] Itens, int Total);
 
+    [HttpGet("/api/equipe/acessos")]
+    public async Task<IActionResult> Acessos(CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        var email = User.FindFirstValue(ClaimTypes.Email) ?? User.FindFirstValue("email");
+        bool Corresponde(string? conta) => !string.IsNullOrWhiteSpace(conta) &&
+            string.Equals(email, conta.Trim(), StringComparison.OrdinalIgnoreCase);
+        var operador = config["Piloto:OperadorEmail"];
+        return Ok(new {
+            comercial = Corresponde(operador),
+            tabela = Corresponde(config["Orcamento:AdministradorEmail"] ?? operador),
+            saloes = await AdministradorAsync(ct)
+        });
+    }
+
+    [AllowAnonymous, HttpGet("/api/parceiros/{codigo}")]
+    [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Experience")]
+    public async Task<IActionResult> Parceiro(string codigo, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (codigo.Length is < 2 or > 50) return NotFound();
+        var chave = codigo.Trim().ToLowerInvariant();
+        var url = await db.Database.SqlQuery<string>($"""
+            SELECT url_publica AS "Value" FROM saas_saloes
+            WHERE identificador={chave} AND NOT megahairpro AND url_publica IS NOT NULL
+            """).SingleOrDefaultAsync(ct);
+        if (!CadastroSalao.LinkValido(url)) return NotFound();
+        return Ok(new { url });
+    }
+
     [HttpGet]
     public async Task<IActionResult> Listar(int pagina = 0, CancellationToken ct = default)
     {

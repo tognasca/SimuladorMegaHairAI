@@ -267,6 +267,6 @@
                   $"&cor={Uri.EscapeDataString(item.Cor)}" +
                   $"&tipo={Uri.EscapeDataString(item.TipoCabelo)}" +
                   $"&metodo={Uri.EscapeDataString(item.MetodoMegaHair)}";
-        Nav.NavigateTo(url);
+        Nav.NavigateTo(Auth.EstaAutenticado ? url : url + "&online=true");
     }
 }

@@ -1,0 +1,58 @@
+@page "/parceiros"
+@page "/parceiros/{Codigo}"
+@inject ApiClient Api
+<PageTitle>Outros salões | Simulador</PageTitle>
+<div class="mh-app"><section class="mh-tela entradas">
+    <span class="tat-page-eyebrow">SALÕES PARCEIROS</span>
+    <h1 class="mh-titulo">Encontre seu salão</h1>
+    <p>Informe o identificador recebido no cadastro. Cada salão tem seu próprio acesso, histórico e tabela de preços.</p>
+    <form @onsubmit="Buscar" @onsubmit:preventDefault>
+        <label for="unidade">Identificador do salão</label>
+        <input id="unidade" class="form-control" maxlength="50" required placeholder="Ex. studio-centro" @bind="chave" @bind:event="oninput" @bind:after="Limpar" disabled="@ocupado" />
+        <button class="mh-btn mh-btn-primario" disabled="@ocupado">Consultar salão</button>
+    </form>
+    @if(mensagem!=null) { <p role="status">@mensagem</p> }
+    @if(destino!=null)
+    {
+        <p>Confira o endereço antes de entrar em <strong>@destino.Host</strong>.</p>
+        <nav aria-label="Acessos da unidade">
+            <a href="@(new Uri(destino,"/experience").AbsoluteUri)" rel="noreferrer">Sou cliente</a>
+            <a href="@(new Uri(destino,"/login").AbsoluteUri)" rel="noreferrer">Sou da equipe</a>
+        </nav>
+    }
+    <a class="mh-link" href="/experience">Voltar à área da cliente da Tati</a>
+</section></div>
+@code {
+    [Parameter] public string? Codigo {get;set;}
+    private string chave="";
+    private string? mensagem;
+    private Uri? destino;
+    private bool ocupado;
+    private void Limpar() { destino=null; mensagem=null; }
+    protected override async Task OnParametersSetAsync()
+    {
+        chave=Codigo??"";
+        Limpar();
+        if(chave.Length>0) await Buscar();
+    }
+    private async Task Buscar()
+    {
+        if(ocupado) return;
+        Limpar();
+        var valor=chave.Trim().ToLowerInvariant();
+        if(valor.Length is <2 or >50 || !System.Text.RegularExpressions.Regex.IsMatch(valor,"^[a-z0-9]+(-[a-z0-9]+)*$"))
+        { mensagem="Use letras, números e hífens no identificador."; return; }
+        ocupado=true;
+        try
+        {
+            var resposta=await Api.ParceiroAsync(valor);
+            if(CadastroSalao.LinkValido(resposta?.Url)) destino=new Uri(resposta!.Url);
+            else mensagem="Link indisponível. Confira o código com o salão.";
+        }
+        catch(HttpRequestException e) when(e.StatusCode==System.Net.HttpStatusCode.NotFound)
+        { mensagem="Salão sem link disponível. Confira o identificador com a equipe."; }
+        catch(HttpRequestException) { mensagem="Consulta indisponível. Tente novamente."; }
+        catch(OperationCanceledException) { mensagem="A consulta demorou. Tente novamente."; }
+        finally { ocupado=false; }
+    }
+}

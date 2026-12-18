@@ -4,7 +4,7 @@
   "description": "Veja como o mega hair fica em você antes de fazer.",
   "lang": "pt-BR",
   "id": "/",
-  "start_url": "/captura?origem=pwa",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "background_color": "#FAF7F2",
@@ -32,7 +32,7 @@
   "shortcuts": [
     {
       "name": "Nova simulação",
-      "url": "/captura",
+      "url": "/experience",
       "icons": [
         {
           "src": "/images/pwa/icon-192.png",

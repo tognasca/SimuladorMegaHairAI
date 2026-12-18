@@ -1,16 +1,16 @@
 @page "/"
 <PageTitle>Tati Mega Hair | Simulador</PageTitle>
 <main class="live-home">
-<header class="live-header"><a class="live-brand" href="/"><svg width="72" height="88" viewBox="0 0 72 88" aria-hidden="true" style="width:72px;height:88px;flex-shrink:0"><g fill="none" stroke="#a04430" stroke-width="2.5" stroke-linecap="round"><path d="M8 78 C4 38 65 49 59 7 C69 45 22 47 18 66"/><path d="M15 50 C20 24 50 30 53 12"/><path d="M22 78 C28 55 65 58 65 30"/></g></svg><span>Tati<br/>Mega Hair<small>STUDIO DE BELEZA</small><em>by Tatiane Tognasca</em></span></a><nav><a class="live-active" href="/captura">◎ Simulador IA</a><a href="/captura">Orçamento</a><a href="/catalogo">Métodos</a><a href="/catalogo">Resultados</a><a href="/login">Entrar</a></nav></header>
-<section class="live-hero"><div class="live-copy"><h1>Simulador<br/>de Mega Hair<small>com Inteligência Artificial</small></h1><p>Veja como você fica com o mega hair ideal para o seu estilo, em poucos minutos.</p><div class="live-benefits"><span><b>✧</b>Visual realista</span><span><b>☷</b>Personalizado<br/>para você</span><span><b>ϟ</b>Rápido e simples</span></div><a class="live-cta" href="/captura">◎ Começar Simulação</a><div class="live-actions"><a href="/salao-tv.html">▣ Modo Salão (TV)</a><a href="/captura">▦ Parear Dispositivo</a></div></div>
+<header class="live-header"><a class="live-brand" href="/"><svg width="72" height="88" viewBox="0 0 72 88" aria-hidden="true" style="width:72px;height:88px;flex-shrink:0"><g fill="none" stroke="#a04430" stroke-width="2.5" stroke-linecap="round"><path d="M8 78 C4 38 65 49 59 7 C69 45 22 47 18 66"/><path d="M15 50 C20 24 50 30 53 12"/><path d="M22 78 C28 55 65 58 65 30"/></g></svg><span>Tati<br/>Mega Hair<small>STUDIO DE BELEZA</small><em>by Tatiane Tognasca</em></span></a><nav aria-label="Acessos"><a class="live-active" href="/experience">Área da cliente</a><a href="/catalogo">Galeria</a><a href="/equipe">Equipe do salão</a><a href="/parceiros">Outros salões</a></nav></header>
+<section class="live-hero"><div class="live-copy"><h1>Simulador<br/>de Mega Hair<small>com Inteligência Artificial</small></h1><p>Veja como você fica com o mega hair ideal para o seu estilo, em poucos minutos.</p><div class="live-benefits"><span><b>✧</b>Visual realista</span><span><b>☷</b>Personalizado<br/>para você</span><span><b>ϟ</b>Rápido e simples</span></div><a class="live-cta" href="/experience">Começar simulação</a><div class="live-actions"><a href="/experience">Saldo e histórico</a><a href="/catalogo">Explorar estilos</a></div></div>
 <div class="live-compare">
     <img src="/images/home-antes-depois.webp?v=20261216"
          alt="Antes e depois - Tati Mega Hair"
          style="width:100%;height:100%;object-fit:cover;object-position:center;" />
 </div></section>
-<section class="live-details"><h2>Personalize cada detalhe</h2><div>@foreach(var item in detalhes){<a href="/captura"><b>@item.Item1</b><strong>@item.Item2</strong><small>@item.Item3</small></a>}</div></section>
+<section class="live-details"><h2>Personalize cada detalhe</h2><div>@foreach(var item in detalhes){<a href="/experience"><b>@item.Item1</b><strong>@item.Item2</strong><small>@item.Item3</small></a>}</div></section>
 </main>
 @code {
- private int split = 50;
+
  private readonly (string,string,string)[] detalhes = { ("♧","Comprimento",""),("♢","Cor e iluminação",""),("≋","Textura","Liso, ondulado, cacheado"),("◇","Volume","Gramatura"),("∞","Método","Aplicação"),("⌁","Origem do cabelo","") };
 }

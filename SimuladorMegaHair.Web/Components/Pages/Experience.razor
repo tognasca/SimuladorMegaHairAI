@@ -14,7 +14,9 @@
     @if (!pronto) { <p>Preparando sua experiência…</p> }
     else if (conta==null)
     {
-        <p>Escolha uma foto e teste comprimentos, cores e texturas. Suas imagens ficam disponíveis por @regras.Horas horas.</p>
+        <p>Entre para consultar seu saldo e recuperar fotos. Cada nova simulação usa um crédito. As imagens ficam disponíveis por @regras.Horas horas.</p>
+        @if(!cobranca) { <p role="status">Compra de créditos temporariamente indisponível. Quem já tem saldo pode simular.</p> }
+        else { <p>Sem saldo? Escolha um pacote e pague com Pix pelo Mercado Pago antes de enviar a foto.</p> }
         <label>Primeiro nome<input class="form-control" autocomplete="given-name" maxlength="60" @bind="nome" /></label>
         <label>WhatsApp com DDD<input class="form-control" type="tel" autocomplete="tel" maxlength="25" @bind="telefone" /></label>
         <details><summary>Termos e privacidade</summary>
@@ -108,6 +110,7 @@
         await Executar(async ()=>{
             carteira=await JS.InvokeAsync<string>("megaHairResultado.carteiraPix");
             regras=await Api.Experience<RegrasExperience>("regras",carteira);
+            cobranca=(await Api.ObterOfertaPixAsync(default))?.Ativo==true;
             pronto=true;
             try { await Carregar(); }
             catch(HttpRequestException e) when(e.StatusCode==System.Net.HttpStatusCode.NotFound) { }
@@ -127,7 +130,7 @@
     {
         conta=await Api.Experience<ContaExperience>("conta",carteira);
         historico=await Api.Experience<VisualExperience[]>("historico",carteira);
-        cobranca=(await Api.ObterOfertaPixAsync(default))?.Ativo==true;
+
         if(cobranca) pacotes=await Api.Experience<PacoteExperience[]>("pacotes",carteira);
     }
     private Task Entrar()=>Executar(async ()=>{

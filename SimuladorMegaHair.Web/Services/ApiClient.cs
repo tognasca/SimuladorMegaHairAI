@@ -26,6 +26,18 @@ public partial class ApiClient
 
     public Uri? BaseAddress => _http.BaseAddress;
 
+    public sealed record AcessosEquipe(bool Comercial, bool Tabela, bool Saloes);
+    public sealed record DestinoSalao(string Url);
+    public async Task<AcessosEquipe> AcessosAsync()
+    {
+        using var resposta = await EnviarAutorizadaAsync(HttpMethod.Get, "api/equipe/acessos", cancellationToken: default);
+        resposta.EnsureSuccessStatusCode();
+        return await resposta.Content.ReadFromJsonAsync<AcessosEquipe>() ?? throw new InvalidDataException();
+    }
+
+    public Task<DestinoSalao?> ParceiroAsync(string codigo) =>
+        _http.GetFromJsonAsync<DestinoSalao>("api/parceiros/" + Uri.EscapeDataString(codigo));
+
     public sealed record ListaSaloes(CadastroSalao[] Itens, int Total);
 
     public async Task<ListaSaloes> ListarSaloesAsync(int pagina, CancellationToken ct)

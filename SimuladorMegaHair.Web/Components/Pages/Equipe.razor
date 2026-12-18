@@ -1,0 +1,59 @@
+@page "/equipe"
+@inject ApiClient Api
+@inject AuthTokenStore Auth
+@inject NavigationManager Nav
+<PageTitle>Área da equipe | Simulador</PageTitle>
+<div class="mh-app"><section class="mh-tela entradas">
+    <span class="tat-page-eyebrow">ATENDIMENTO PROFISSIONAL</span>
+    <h1 class="mh-titulo">Área da equipe</h1>
+    @if(!pronto) { <p role="status">Verificando acesso…</p> }
+    else if(acessos is null)
+    {
+        <p>Use a conta profissional desta unidade para atender clientes e consultar os registros do salão.</p>
+        <a class="mh-btn mh-btn-primario" href="/login?retorno=/equipe">Entrar na equipe</a>
+        <a class="mh-link" href="/parceiros">Trabalho em outro salão</a>
+        <a class="mh-link" href="/experience">Sou cliente</a>
+    }
+    else
+    {
+        <h2>Atendimento presencial</h2>
+        <nav aria-label="Atendimento presencial">
+            <a href="/captura">Abrir câmera <small>Simular ou parear a TV</small></a>
+            <a href="/clientes">Clientes <small>Buscar cadastro e iniciar atendimento</small></a>
+            <a href="/historico">Histórico <small>Rever simulações do salão</small></a>
+            <a href="/salao-tv.html">Tela da TV <small>Exibir código de pareamento</small></a>
+        </nav>
+        @if(acessos.Comercial || acessos.Tabela || acessos.Saloes)
+        {
+            <h2>Gestão</h2>
+            <nav aria-label="Gestão">
+                @if(acessos.Comercial)
+                {
+                    <a href="/comercial">Central comercial <small>Convites, pedidos e orçamento automático</small></a>
+                    <a href="/painel-piloto">Painel do salão <small>Indicadores e configurações</small></a>
+                }
+                @if(acessos.Tabela) { <a href="/configurar-orcamento">Tabela de preços <small>Configurar valores do orçamento</small></a> }
+                @if(acessos.Saloes) { <a href="/admin/saloes">Salões parceiros <small>Cadastros e links de acesso</small></a> }
+            </nav>
+        }
+        <button type="button" class="mh-link" @onclick="Sair">Sair da equipe</button>
+    }
+</section></div>
+@code {
+    private ApiClient.AcessosEquipe? acessos;
+    private bool pronto;
+    protected override async Task OnAfterRenderAsync(bool first)
+    {
+        if(!first) return;
+        try { if(await Auth.RestaurarAsync()) acessos=await Api.AcessosAsync(); }
+        catch(HttpRequestException) { acessos=null; }
+        catch(OperationCanceledException) { acessos=null; }
+        pronto=true;
+        StateHasChanged();
+    }
+    private async Task Sair()
+    {
+        await Auth.LimparAsync();
+        Nav.NavigateTo("/",forceLoad:true);
+    }
+}

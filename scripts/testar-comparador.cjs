@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { chromium, devices } = require('playwright');
 
 (async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch({ headless: true, channel: process.env.TEST_CHANNEL || undefined });
     try {
         for (const [label, options] of [
             ['desktop', { viewport: { width: 1440, height: 900 } }],
@@ -28,7 +28,8 @@ const { chromium, devices } = require('playwright');
                         </div>
                     </div>
                 </div>`);
-            await page.addStyleTag({ path: 'SimuladorMegaHair.Web/wwwroot/css/espelho.css' });
+            for (const css of ['app','tokens','espelho-camera','editorial'])
+                await page.addStyleTag({ path: 'SimuladorMegaHair.Web/wwwroot/css/' + css + '.css' });
             await page.addScriptTag({ path: 'SimuladorMegaHair.Web/wwwroot/js/resultado.js' });
 
             const iniciar = () => page.evaluate(() => megaHairResultado.iniciarComparador('wrap'));

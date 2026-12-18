@@ -63,7 +63,7 @@
             }
 
             await TokenStore.DefinirAsync(resposta.Token, resposta.ExpiraEm, modelo.Email);
-            var destino = Retorno ?? "/";
+            var destino = Retorno ?? "/equipe";
             if (string.IsNullOrWhiteSpace(destino) ||
                 !destino.StartsWith("/", StringComparison.Ordinal) ||
                 destino.StartsWith("//", StringComparison.Ordinal) ||

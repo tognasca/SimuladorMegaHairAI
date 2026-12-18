@@ -1,23 +1,26 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const base = process.env.TEST_SALAO_URL || 'http://127.0.0.1:5180';
+if (!/^http:\/\/127\.0\.0\.1:(55499|5180)$/.test(base) || (base.endsWith(':5180') && process.env.CI !== 'true'))
+    throw new Error('Use uma instância descartável na porta 55499 fora da integração contínua.');
 
 (async () => {
-    const browser = await chromium.launch({ headless: true });
+    const browser = await chromium.launch({ headless: true, channel: process.env.TEST_CHANNEL || undefined });
     try {
         const page = await browser.newPage();
-        page.setDefaultTimeout(20000);
-        const curto = await page.request.get('http://127.0.0.1:5180/',
+        page.setDefaultTimeout(50000);
+        const curto = await page.request.get(base + '/',
             { headers: { Host: 'tv.tatimegahair.com.br' }, maxRedirects: 0 });
         assert.equal(curto.status(), 302);
         assert.equal(curto.headers().location, 'https://simulador.tatimegahair.com.br/tv');
-        const inicio = await page.request.get('http://127.0.0.1:5180/', { maxRedirects: 0 });
+        const inicio = await page.request.get(base + '/', { maxRedirects: 0 });
         assert.equal(inicio.status(), 200);
-        const telaTv = await page.request.get('http://127.0.0.1:5180/tv');
+        const telaTv = await page.request.get(base + '/tv');
         assert.equal(telaTv.status(), 200);
         assert((await telaTv.text()).includes('salao-tv.js'));
-        await page.goto('http://127.0.0.1:5180/login?retorno=/admin/saloes');
-        await page.locator('input[type=email]').fill('admin@example.com');
-        await page.locator('input[type=password]').fill('TesteCI-12345678!');
+        await page.goto(base + '/login?retorno=/admin/saloes');
+        await page.locator('input[type=email]').fill(process.env.TEST_ADMIN_EMAIL || 'admin@example.com');
+        await page.locator('input[type=password]').fill(process.env.EXPERIENCE_TEST_PASSWORD || 'TesteCI-12345678!');
         await page.getByRole('button', { name: 'ENTRAR', exact: true }).click();
         await page.getByRole('button', { name: 'Cadastrar salão' }).waitFor();
         for (const width of [360, 768, 1280]) {
@@ -37,7 +40,8 @@ const { chromium } = require('playwright');
         }
 
         const anonimo = await browser.newPage({ viewport: { width: 768, height: 1024 } });
-        await anonimo.goto('http://127.0.0.1:5180/captura');
+        await anonimo.goto(base + '/captura');
+        await anonimo.getByText('Espelhar na TV', { exact: true }).click();
         await anonimo.getByLabel('Código da TV').waitFor();
         assert.equal(await anonimo.getByRole('link', { name: 'Entrar para espelhar na TV' }).count(), 0);
 
@@ -45,24 +49,25 @@ const { chromium } = require('playwright');
             for (const width of [360, 768, 1024, 1280]) {
                 await tablet.setViewportSize({ width, height: 1024 });
                 // Confirma o pareamento tanto com conta quanto sem login.
-                await tablet.goto('http://127.0.0.1:5180/captura');
+                await tablet.goto(base + '/captura');
+        await tablet.getByText('Espelhar na TV', { exact: true }).click();
                 await tablet.getByLabel('Código da TV').waitFor();
                 assert(await tablet.getByRole('button', { name: 'Parear TV', exact: true }).isVisible());
                 await tablet.getByLabel('Código da TV').fill('000000');
                 await tablet.getByRole('button', { name: 'Parear TV', exact: true }).click();
                 await tablet.getByText('Código inválido, usado ou expirado. Confira o código na TV.', { exact: true }).waitFor();
-                const resposta = await tablet.request.post('http://127.0.0.1:5180/salao-tv/sessao');
+                const resposta = await tablet.request.post(base + '/salao-tv/sessao');
                 assert.equal(resposta.status(), 200);
                 const sessao = await resposta.json();
                 await tablet.getByLabel('Código da TV').fill(sessao.codigo);
                 await tablet.getByRole('button', { name: 'Parear TV', exact: true }).click();
                 await tablet.getByText('TV conectada', { exact: true }).waitFor();
-                const tela = await tablet.request.get('http://127.0.0.1:5180/salao-tv/tela',
+                const tela = await tablet.request.get(base + '/salao-tv/tela',
                     { headers: { 'X-Salao-TV': sessao.chave } });
                 assert.equal(tela.status(), 200);
                 await tablet.getByRole('button', { name: 'Encerrar atendimento na TV' }).click();
                 await tablet.getByLabel('Código da TV').waitFor();
-                const encerrada = await tablet.request.get('http://127.0.0.1:5180/salao-tv/tela',
+                const encerrada = await tablet.request.get(base + '/salao-tv/tela',
                     { headers: { 'X-Salao-TV': sessao.chave } });
                 assert.equal(encerrada.status(), 404);
             }

@@ -35,6 +35,10 @@
                                     @if (CadastroSalao.LinkValido(salao.UrlPublica))
                                     {
                                         <a href="@salao.UrlPublica" target="_blank" rel="noopener noreferrer">Abrir simulador</a>
+                                        @if (!salao.MegaHairPro)
+                                        {
+                                            <br /><a href="@($"/parceiros/{salao.Identificador}")">Link do parceiro</a>
+                                        }
                                     }
                                     else
                                     {
