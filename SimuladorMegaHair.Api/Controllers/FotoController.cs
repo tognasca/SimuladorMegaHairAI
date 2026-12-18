@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using SimuladorMegaHair.Infrastructure.Services;
 
 namespace SimuladorMegaHair.Api.Controllers;
@@ -20,7 +20,11 @@ public class FotoController : ControllerBase
         if (frame is null || frame.Length == 0)
             return BadRequest(new { erro = "Quadro vazio." });
 
-        await using var s = frame.OpenReadStream();
+        using var buffer = new MemoryStream();
+        await frame.CopyToAsync(buffer,ct);
+        var png = FotoPrivada.Preparar(buffer.ToArray());
+        if (png is null) return BadRequest("Foto inválida.");
+        using var s = new MemoryStream(png,writable:false);
         return Ok(await _avaliador.AvaliarAsync(s, ct));
     }
 }

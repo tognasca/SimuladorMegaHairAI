@@ -37,6 +37,39 @@ public class ExperienceProviderTests
         Assert.Null(SimuladorMegaHair.Infrastructure.Services.FotoPrivada.Preparar(new byte[]{255,216,255}));
     }
 
+    [Theory]
+    [InlineData(1,80,60)]
+    [InlineData(6,60,80)]
+    [InlineData(8,60,80)]
+    public void OrientaJpegAntesDeRemoverExif(int orientacao,int largura,int altura)
+    {
+        using var imagem=new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(80,60);
+        var perfil=new SixLabors.ImageSharp.Metadata.Profiles.Exif.ExifProfile();
+        perfil.SetValue(SixLabors.ImageSharp.Metadata.Profiles.Exif.ExifTag.Orientation,(ushort)orientacao);
+        imagem.Metadata.ExifProfile=perfil;
+        using var dados=new MemoryStream();
+        imagem.Save(dados,new SixLabors.ImageSharp.Formats.Jpeg.JpegEncoder());
+        var foto=SimuladorMegaHair.Infrastructure.Services.FotoPrivada.Preparar(dados.ToArray());
+        Assert.NotNull(foto);
+        var info=SixLabors.ImageSharp.Image.Identify(foto);
+        Assert.Equal(largura,info.Width);
+        Assert.Equal(altura,info.Height);
+        Assert.Null(info.Metadata.ExifProfile);
+        Assert.Null(info.Metadata.IccProfile);
+    }
+
+    [Fact]
+    public void RejeitaTiffEMantemWebpComoPngSemMetadados()
+    {
+        using var imagem=new SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32>(50,60);
+        using var dados=new MemoryStream();
+        imagem.Save(dados,new SixLabors.ImageSharp.Formats.Webp.WebpEncoder());
+        var foto=SimuladorMegaHair.Infrastructure.Services.FotoPrivada.Preparar(dados.ToArray());
+        Assert.NotNull(foto);
+        Assert.Equal("PNG",SixLabors.ImageSharp.Image.DetectFormat(foto).Name);
+        Assert.Null(SimuladorMegaHair.Infrastructure.Services.FotoPrivada.Preparar(new byte[]{73,73,42,0,8,0,0,0}));
+    }
+
     [Fact]
     public async Task MegaHairProRespeitaTotalERetentaSemInventarPreco()
     {

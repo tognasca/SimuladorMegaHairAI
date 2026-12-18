@@ -53,6 +53,7 @@ public class CatalogoController : ControllerBase
 
     // POST api/catalogo
     [HttpPost]
+    [RequestSizeLimit(11 * 1024 * 1024)]
     [Authorize]
     public async Task<ActionResult<CatalogoItem>> Adicionar(
         [FromForm] string titulo,
@@ -68,11 +69,15 @@ public class CatalogoController : ControllerBase
         var uploadsFolder = Path.Combine(_env.ContentRootPath, "wwwroot", "catalogo");
         Directory.CreateDirectory(uploadsFolder);
 
-        var fileName = $"{Guid.NewGuid()}{Path.GetExtension(foto.FileName)}";
+        if (foto.Length is 0 or > 10485760) return BadRequest("Foto inválida.");
+        using var buffer = new MemoryStream();
+        await foto.CopyToAsync(buffer,cancellationToken);
+        var png = SimuladorMegaHair.Infrastructure.Services.FotoPrivada.Preparar(buffer.ToArray());
+        if (png is null) return BadRequest("Foto inválida.");
+        var fileName = $"{Guid.NewGuid()}.png";
         var fullPath = Path.Combine(uploadsFolder, fileName);
 
-        await using var stream = System.IO.File.Create(fullPath);
-        await foto.CopyToAsync(stream, cancellationToken);
+        await System.IO.File.WriteAllBytesAsync(fullPath,png,cancellationToken);
 
         var item = new CatalogoItem
         {
