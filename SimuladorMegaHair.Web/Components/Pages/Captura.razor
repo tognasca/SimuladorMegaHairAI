@@ -9,7 +9,7 @@
 <PageTitle>Sua transformação — Tati Mega Hair</PageTitle>
 
 <div class="mh-app">
-    @if (etapa == Etapa.Foto)
+    @if (etapa == Etapa.Foto && (!Online || contaOnline is { Saldo: > 0 }))
     {
     <section class="tat-capture-intro">
         <span class="tat-page-eyebrow">TATI MEGA HAIR · EXPERIÊNCIA PERSONALIZADA</span>
@@ -22,8 +22,12 @@
     {
         <section class="mh-tela">
             <a href="/experience">Meu saldo e histórico</a>
+            @if(etapa==Etapa.Foto && contaOnline is { Saldo: <= 0 })
+            {
+                <a class="mh-btn mh-btn-primario" href="/experience">Comprar créditos</a>
+            }
             @if(contaOnline!=null) { <p>@contaOnline.Nome · Saldo de @contaOnline.Saldo créditos</p> }
-            <p>Salve suas imagens em até @regrasOnline.Horas horas. Uma nova simulação paga consome um crédito.</p>
+            <p>Salve suas imagens em até @regrasOnline.Horas horas. Cada nova simulação consome um crédito.</p>
         </section>
     }
     else
@@ -72,7 +76,7 @@
     <input id="mh-arquivo" class="mh-oculto-visual" type="file" accept="image/*" tabindex="-1" aria-hidden="true" />
 
     @* ─────────────────────────────  1. SUA FOTO  ───────────────────────────── *@
-    @if (etapa == Etapa.Foto)
+    @if (etapa == Etapa.Foto && (!Online || contaOnline is { Saldo: > 0 }))
     {
         <section class="mh-tela mh-tela-foto">
             <ol class="mh-passos" aria-label="Etapas">
@@ -823,7 +827,15 @@
                 {
                     carteiraPix=await JS.InvokeAsync<string>("megaHairResultado.carteiraPix");
                     contaOnline=await Api.Experience<ContaExperience>("conta",carteiraPix);
-                    if(Comprar) await AbrirCreditosAsync(false);
+                    if(Comprar || contaOnline.Saldo<=0)
+                    {
+                        await AbrirCreditosAsync(false);
+                        if(etapa!=Etapa.Creditos)
+                        {
+                            NavegacaoExperience.NavigateTo("/experience");
+                            return;
+                        }
+                    }
                 }
                 catch(Exception)
                 {
@@ -1247,10 +1259,11 @@
         {
             etapa = Etapa.Estilo;
             passoEstilo = 2;
-            erro = "Aguarde um pouco e tente gerar novamente. Se continuar, fale com o salão.";
+            erro = "Saldo insuficiente. Compre créditos com Pix antes de gerar.";
             previaPixConfirmada = previaConfirmada;
             precoPixConfirmado = precoConfirmado;
             await AbrirCreditosAsync(forcarNova);
+            if(Online && etapa!=Etapa.Creditos) NavegacaoExperience.NavigateTo("/experience");
         }
         catch (OperationCanceledException)
         {

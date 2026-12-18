@@ -31,7 +31,18 @@
     {
         <p>Saldo de @conta.Saldo simulações</p>
         @if(conta.Beneficio>0) { <p>Crédito comercial de @Reais(conta.Beneficio) até @conta.Validade?.ToString("dd/MM/yyyy"). Confirme o desconto na contratação.</p> }
-        <a class="mh-btn mh-btn-primario" href="/captura?online=true">Fazer uma simulação</a>
+        @if(conta.Saldo>0)
+        {
+            <a class="mh-btn mh-btn-primario" href="/captura?online=true">Fazer uma simulação</a>
+        }
+        else
+        {
+            <p role="status">Compre créditos antes de simular. O saldo é liberado após a confirmação do Pix pelo Mercado Pago.</p>
+            @if(!cobranca || pacotes.Length==0)
+            {
+                <p>Compra temporariamente indisponível. Fale com a Tati.</p>
+            }
+        }
         @if(cobranca)
         {
             <h2>Pacotes disponíveis</h2>
@@ -43,7 +54,7 @@
             }
             @if(pacotes.Length>0)
             {
-                <a class="mh-btn mh-btn-secundario" href="/captura?online=true&amp;comprar=true">Comprar créditos com Pix</a>
+                <a class="mh-btn mh-btn-secundario" href="/captura?online=true&amp;comprar=true">Comprar créditos com Pix pelo Mercado Pago</a>
                 <small>Os créditos pagos valem por 30 dias.</small>
             }
         }

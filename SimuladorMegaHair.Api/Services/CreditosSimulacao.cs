@@ -13,7 +13,7 @@ public sealed class CreditosSimulacao(AppDbContext db, IConfiguration config, Pa
         return Convert.ToHexString(SHA256.HashData(Convert.FromHexString(token)));
     }
 
-    public enum Reserva { Bloqueada, Gratis, Paga }
+    public enum Reserva { Bloqueada, Paga }
 
     public async Task<Reserva> ReservarAsync(string carteira, Guid id, CancellationToken ct)
     {
@@ -25,37 +25,12 @@ public sealed class CreditosSimulacao(AppDbContext db, IConfiguration config, Pa
             INSERT INTO simulador_creditos_carteira (chave) VALUES ({carteira}) ON CONFLICT DO NOTHING
             """, ct);
 
-        var gratuita = await db.Database.ExecuteSqlInterpolatedAsync($"""
-            UPDATE simulador_creditos_carteira SET gratuito_usado = true
-            WHERE chave = {carteira} AND gratuito_usado = false
-            """, ct);
-        if (gratuita == 1 && ajustes.LimiteDiario > 0)
-        {
-            var limitada = await db.Database.ExecuteSqlInterpolatedAsync($"""
-                INSERT INTO simulador_creditos_dia (dia, usadas)
-                VALUES ((now() AT TIME ZONE 'America/Sao_Paulo')::date, 1)
-                ON CONFLICT (dia) DO UPDATE SET usadas = simulador_creditos_dia.usadas + 1
-                WHERE simulador_creditos_dia.usadas < {ajustes.LimiteDiario}
-                """, ct);
-            if (limitada == 1)
-            {
-                await RegistrarReservaAsync(carteira, id, true, ct);
-                await tx.CommitAsync(ct);
-                return Reserva.Gratis;
-            }
-        }
-
-        if (gratuita == 1)
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                UPDATE simulador_creditos_carteira SET gratuito_usado = false WHERE chave = {carteira}
-                """, ct);
-
         var lote = (await db.Database.SqlQuery<Guid>($"""
             SELECT id AS "Value" FROM simulador_creditos_pix
-            WHERE carteira={carteira} AND restantes>0 AND expira_creditos>now()
+            WHERE carteira={carteira} AND liberado AND estado='approved' AND estorno=0 AND restantes>0 AND expira_creditos>now()
             ORDER BY expira_creditos,id LIMIT 1 FOR UPDATE
             """).ToListAsync(ct)).SingleOrDefault();
-        var paga = Ativo ? await db.Database.ExecuteSqlInterpolatedAsync($"""
+        var paga = lote != Guid.Empty ? await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE simulador_creditos_carteira SET saldo = saldo - 1
             WHERE chave = {carteira} AND saldo > 0
             """, ct) : 0;

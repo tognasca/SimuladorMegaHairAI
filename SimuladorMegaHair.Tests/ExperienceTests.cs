@@ -58,7 +58,7 @@ public class ExperienceTests
         await using var db=new AppDbContext(op);
         await db.Database.MigrateAsync();
         var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{
-            ["Piloto:OperadorEmail"]="teste@example.invalid",["Creditos:Ativo"]="true",["Creditos:LimiteDiarioGratis"]="0"
+            ["Piloto:OperadorEmail"]="teste@example.invalid",["Creditos:Ativo"]="true",["Creditos:LimiteDiarioGratis"]="10"
         }).Build();
         var servico=new ExperienceService(db,config);
         var painel=new PainelPiloto(db,config);
@@ -112,6 +112,11 @@ public class ExperienceTests
         notificacao.Request.Headers["x-request-id"]="teste";
         notificacao.Request.Headers["x-signature"]=$"ts={ts},v1={Convert.ToHexString(sig)}";
         Assert.Equal(502,Assert.IsType<StatusCodeResult>(await notificacao.Webhook(ct)).StatusCode);
+        foreach(var ativo in new[]{"false","true"})
+        {
+            config["Creditos:Ativo"]=ativo;
+            Assert.Equal(CreditosSimulacao.Reserva.Bloqueada,await creditos.ReservarAsync(hash,Guid.NewGuid(),ct));
+        }
         recebido=14.90m;
         Assert.IsType<OkResult>(await notificacao.Webhook(ct));
         Assert.IsType<OkResult>(await notificacao.Webhook(ct));

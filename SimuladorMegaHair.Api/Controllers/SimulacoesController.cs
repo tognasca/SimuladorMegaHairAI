@@ -175,7 +175,7 @@ public class SimulacoesController : ControllerBase
             || pasta != CaminhosSeguros.PastaUploads)
             return BadRequest(new { erro = "Envie uma foto para começar." });
 
-        var equipe = User.Identity?.IsAuthenticated == true;
+        var equipe = User.Identity?.IsAuthenticated == true && Request.Headers["X-Experience"] != "online";
         if (!equipe)
         {
             var autorizacao = QueryHelpers.ParseQuery(partes.Length == 2 ? partes[1] : "");
@@ -258,19 +258,14 @@ public class SimulacoesController : ControllerBase
         if (!equipe && !ajustes.PublicoAtivo)
             return StatusCode(403, new { erro = "Geração pública indisponível. Fale com o salão." });
 
-        if (!equipe && creditos.Ativo)
+        if (!equipe)
         {
             carteira = CreditosSimulacao.Carteira(Request.Headers["X-Simulador-Carteira"].ToString());
             if (carteira is null)
                 return BadRequest(new { erro = "Abra o simulador novamente para iniciar sua sessão." });
             var reserva = await creditos.ReservarAsync(carteira, reservaId, ct);
             if (reserva == CreditosSimulacao.Reserva.Bloqueada)
-                return StatusCode(creditos.Ativo ? 402 : 429, new
-                {
-                    erro = creditos.Ativo
-                        ? "Sua geração gratuita está indisponível. Compre créditos ou fale com o salão."
-                        : "Sua geração gratuita está indisponível. Fale com o salão."
-                });
+                return StatusCode(402, new { erro = "Saldo insuficiente. Compre créditos com Pix antes de gerar." });
         }
 
         var entregue = false;
